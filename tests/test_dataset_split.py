@@ -9,8 +9,8 @@ from alchemydetect.core.dataset_split import (
     exclude_images,
     make_folds,
     parse_exclude_list,
+    prepare_training_data,
     split_coco,
-    write_split,
 )
 
 
@@ -81,20 +81,76 @@ def test_parse_exclude_list():
     assert parse_exclude_list("# reason\na.jpg\n\n  b c.jpg  \n") == {"a.jpg", "b c.jpg"}
 
 
-def test_write_split(temp_dir):
-    source = os.path.join(temp_dir, "all.json")
-    with open(source, "w") as f:
-        json.dump(_coco([[1], [2], [3], [], [1], [2]]), f)
+def _write(temp_dir, name, coco):
+    path = os.path.join(temp_dir, name)
+    with open(path, "w") as f:
+        json.dump(coco, f)
+    return path
+
+
+def _image_ids(json_path):
+    with open(json_path) as f:
+        return {i["id"] for i in json.load(f)["images"]}
+
+
+def test_prepare_without_options_returns_the_original_files(temp_dir):
     out = os.path.join(temp_dir, "out")
-    train_path, val_path = write_split(source, out, num_folds=2, fold=1, exclude={"img_6.jpg"})
-    with open(train_path) as f:
-        train = {i["id"] for i in json.load(f)["images"]}
-    with open(val_path) as f:
-        val = {i["id"] for i in json.load(f)["images"]}
-    assert not train & val
-    assert train | val == {1, 2, 3, 4, 5}
+    assert prepare_training_data("train.json", out, "val.json") == ("train.json", "val.json")
+    assert not os.path.exists(out)
 
 
-def test_write_split_rejects_bad_fold(temp_dir):
-    with pytest.raises(ValueError, match="Fold"):
-        write_split("unused.json", temp_dir, num_folds=3, fold=3)
+def test_prepare_splits_and_excludes(temp_dir):
+    source = _write(temp_dir, "all.json", _coco([[1], [2], [3], [], [1], [2]]))
+    with open(source) as f:
+        before = f.read()
+    out = os.path.join(temp_dir, "out")
+    folds = []
+    for fold in range(2):
+        train, val = prepare_training_data(source, out, num_folds=2, fold=fold, exclude={"img_6.jpg"})
+        assert not _image_ids(train) & _image_ids(val)
+        assert _image_ids(train) | _image_ids(val) == {1, 2, 3, 4, 5}
+        folds.append(_image_ids(val))
+    assert folds[0] | folds[1] == {1, 2, 3, 4, 5}
+    with open(source) as f:
+        assert f.read() == before
+
+
+def test_prepare_excludes_from_separate_validation_file(temp_dir):
+    train = _write(temp_dir, "train.json", _coco([[1], [2]]))
+    val = _coco([[1], [2], [3]])
+    for img in val["images"]:
+        img["file_name"] = f"val_{img['id']}.jpg"
+    val = _write(temp_dir, "val.json", val)
+    out = os.path.join(temp_dir, "out")
+    new_train, new_val = prepare_training_data(train, out, val, exclude={"img_2.jpg", "val_3.jpg"})
+    assert _image_ids(new_train) == {1}
+    assert _image_ids(new_val) == {1, 2}
+
+
+def test_prepare_without_validation_data(temp_dir):
+    source = _write(temp_dir, "all.json", _coco([[1], [2]]))
+    train, val = prepare_training_data(source, temp_dir, exclude={"img_1.jpg"})
+    assert _image_ids(train) == {2}
+    assert val is None
+
+
+@pytest.mark.parametrize(
+    "options, message",
+    [
+        ({"exclude": {"typo.jpg"}}, "typo.jpg"),
+        ({"num_folds": 2, "fold": 2}, "Fold"),
+        ({"num_folds": 3}, "Cannot split"),
+        ({"exclude": {"img_1.jpg", "img_2.jpg"}}, "No training images"),
+    ],
+)
+def test_prepare_rejects_bad_settings(temp_dir, options, message):
+    source = _write(temp_dir, "all.json", _coco([[1], [2]]))
+    with pytest.raises(ValueError, match=message):
+        prepare_training_data(source, os.path.join(temp_dir, "out"), **options)
+
+
+def test_prepare_never_overwrites_its_input(temp_dir):
+    source = _write(temp_dir, "train_prepared.json", _coco([[1], [2]]))
+    with pytest.raises(ValueError, match="output directory"):
+        prepare_training_data(source, temp_dir, num_folds=2)
+    assert _image_ids(source) == {1, 2}

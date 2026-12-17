@@ -49,6 +49,17 @@ AlchemyDetect uses **COCO JSON** format for training datasets. You need:
 6. Click **Start Training**
 7. Monitor progress via the log viewer and loss plot
 
+#### Validation split and exclude list
+- **Split validation images from the training images** holds out one fold for validation instead
+  of using separate validation files. Whole images are held out, and classes and images without
+  annotations are spread evenly over the folds. The same seed always gives the same folds, so you
+  can train once per fold and validate on every image.
+- **Exclude List** is a text file with one image file name per line. Those images are left out of
+  training and validation. Lines starting with `#` are comments.
+
+Your annotation files are never changed. The prepared copies are saved in the output directory as
+`train_prepared.json` and `val_prepared.json`.
+
 ### Inference
 1. Open the **Inference** tab
 2. Click **Load Model** and select a trained `.pth` file (config.yaml will be auto-detected if in the same directory)

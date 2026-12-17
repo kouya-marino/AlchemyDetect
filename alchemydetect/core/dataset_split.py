@@ -87,28 +87,70 @@ def split_coco(coco, val_ids):
     return _subset(coco, all_ids - set(val_ids)), _subset(coco, all_ids & set(val_ids))
 
 
-def write_split(json_path, output_dir, num_folds=5, fold=0, seed=0, exclude=()):
-    """Write ``train_split.json`` and ``val_split.json`` for one fold.
+def prepare_training_data(train_json, output_dir, val_json=None, num_folds=0, fold=0, seed=0, exclude=()):
+    """Apply the exclude list and the optional split, and write the result to ``output_dir``.
+
+    The original files are never changed. If there is nothing to do, their paths are returned as they are.
+
+    Args:
+        train_json: COCO JSON with the training images.
+        output_dir: Folder for the prepared JSON files.
+        val_json: Optional separate validation JSON. Not used when splitting.
+        num_folds: 0 for no split, otherwise the number of folds.
+        fold: Index of the fold used for validation, starting at 0.
+        seed: Seed for the split. The same seed gives the same folds.
+        exclude: Image file names to leave out of training and validation.
 
     Returns:
-        (train_json_path, val_json_path)
-    """
-    if not 0 <= fold < num_folds:
-        raise ValueError(f"Fold must be between 0 and {num_folds - 1}")
-    with open(json_path, "r") as f:
-        coco = json.load(f)
-    coco = exclude_images(coco, exclude)
-    train, val = split_coco(coco, make_folds(coco, num_folds, seed)[fold])
+        (train_json_path, val_json_path). The second one is None without validation data.
 
-    output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    Raises:
+        ValueError: With a message for the user if the settings don't fit the data.
+    """
+    if num_folds and not 0 <= fold < num_folds:
+        raise ValueError(f"Fold must be between 1 and {num_folds}")
+    if not num_folds and not exclude:
+        return train_json, val_json
+
+    train = _load(train_json)
+    val = _load(val_json) if val_json and not num_folds else None
+    unknown = set(exclude) - _image_names(train) - (_image_names(val) if val else set())
+    if unknown:
+        raise ValueError(f"Excluded images not found in the dataset: {', '.join(sorted(unknown))}")
+
+    train = exclude_images(train, set(exclude) & _image_names(train))
+    if num_folds:
+        train, val = split_coco(train, make_folds(train, num_folds, seed)[fold])
+    elif val:
+        val = exclude_images(val, set(exclude) & _image_names(val))
+    if not train["images"]:
+        raise ValueError("No training images are left after applying the exclude list")
+
+    sources = {Path(path).resolve() for path in (train_json, val_json) if path}
     paths = []
-    for name, part in (("train_split.json", train), ("val_split.json", val)):
-        path = output_dir / name
-        with open(path, "w") as f:
-            json.dump(part, f)
-        paths.append(str(path))
-    return tuple(paths)
+    for name, part in (("train_prepared.json", train), ("val_prepared.json", val)):
+        if part is None:
+            paths.append(None)
+            continue
+        path = Path(output_dir) / name
+        if path.resolve() in sources:
+            raise ValueError(f"{path} is one of the input files. Choose another output directory.")
+        paths.append(path)
+    Path(output_dir).mkdir(parents=True, exist_ok=True)
+    for path, part in zip(paths, (train, val)):
+        if path:
+            path.write_text(json.dumps(part), encoding="utf-8")
+    return tuple(str(path) if path else None for path in paths)
+
+
+def _load(json_path):
+    with open(json_path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _image_names(coco):
+    """All names an image can be excluded by: its ``file_name`` and the last path component."""
+    return {name for img in coco["images"] for name in (img["file_name"], Path(img["file_name"]).name)}
 
 
 def _subset(coco, image_ids):

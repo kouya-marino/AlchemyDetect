@@ -1,5 +1,9 @@
 """Tests for GUI widget modules (non-interactive)."""
 
+import json
+import os
+
+import cv2
 import numpy as np
 from PyQt6.QtWidgets import QApplication
 
@@ -82,6 +86,82 @@ def test_train_tab_keeps_dataset_summary_on_start(coco_dataset, temp_dir, monkey
     text = tab._log_viewer.toPlainText()
     assert "--- Dataset Summary ---" in text
     assert "line from the previous run" not in text
+
+
+def _split_dataset(temp_dir, count=10):
+    images = [{"id": i, "file_name": f"{i}.jpg", "width": 50, "height": 50} for i in range(1, count + 1)]
+    for img in images:
+        cv2.imwrite(os.path.join(temp_dir, img["file_name"]), np.zeros((50, 50, 3), np.uint8))
+    annotations = [
+        {"id": i, "image_id": i, "category_id": 1, "bbox": [5, 5, 20, 20], "area": 400, "iscrowd": 0}
+        for i in range(1, count + 1)
+    ]
+    json_path = os.path.join(temp_dir, "all.json")
+    with open(json_path, "w") as f:
+        json.dump({"images": images, "annotations": annotations, "categories": [{"id": 1, "name": "cat"}]}, f)
+    return json_path
+
+
+def test_train_tab_split_and_exclude(temp_dir, monkeypatch):
+    from alchemydetect.gui.train_tab import TrainTab
+
+    tab = TrainTab()
+    started = []
+    monkeypatch.setattr(tab._train_process, "start", lambda cfg, dataset_info: started.append((cfg, dataset_info)))
+    exclude_path = os.path.join(temp_dir, "exclude.txt")
+    with open(exclude_path, "w", encoding="utf-8-sig") as f:  # as saved by Windows Notepad
+        f.write("3.jpg\n4.jpg\n")
+    tab._train_images_edit.setText(temp_dir)
+    tab._train_json_edit.setText(_split_dataset(temp_dir))
+    tab._val_json_edit.setText("ignored_when_splitting.json")
+    tab._output_dir_edit.setText(os.path.join(temp_dir, "out"))
+    tab._exclude_edit.setText(exclude_path)
+    tab._folds_spin.setValue(4)
+    tab._fold_spin.setValue(4)
+    tab._split_check.setChecked(True)
+    assert not tab._val_json_edit.isEnabled()
+
+    tab._on_start()
+    tab._poll_timer.stop()
+
+    (cfg, (train, val)) = started[0]
+    names = []
+    for ds in (train, val):
+        assert ds["image_root"] == temp_dir
+        with open(ds["json_path"]) as f:
+            names.append({i["file_name"] for i in json.load(f)["images"]})
+    assert len(names[0]) == 6 and len(names[1]) == 2
+    assert not names[0] & names[1]
+    assert not {"3.jpg", "4.jpg"} & (names[0] | names[1])
+    assert cfg.DATASETS.TEST == ("alchemy_val",)
+    assert "2 images, fold 4 of 4" in tab._log_viewer.toPlainText()
+
+
+def test_train_tab_reports_bad_exclude_list(temp_dir, monkeypatch):
+    from alchemydetect.gui import train_tab
+
+    tab = train_tab.TrainTab()
+    errors = []
+    monkeypatch.setattr(train_tab.QMessageBox, "critical", lambda parent, title, text: errors.append(text))
+    monkeypatch.setattr(tab._train_process, "start", lambda *args: errors.append("started"))
+    exclude_path = os.path.join(temp_dir, "exclude.txt")
+    with open(exclude_path, "w") as f:
+        f.write("typo.jpg\n")
+    tab._train_images_edit.setText(temp_dir)
+    tab._train_json_edit.setText(_split_dataset(temp_dir))
+    tab._output_dir_edit.setText(os.path.join(temp_dir, "out"))
+    tab._exclude_edit.setText(exclude_path)
+    tab._on_start()
+    assert len(errors) == 1 and "typo.jpg" in errors[0]
+
+
+def test_train_tab_fold_follows_number_of_folds():
+    from alchemydetect.gui.train_tab import TrainTab
+
+    tab = TrainTab()
+    tab._fold_spin.setValue(5)
+    tab._folds_spin.setValue(3)
+    assert tab._fold_spin.value() == 3
 
 
 def test_export_tab():

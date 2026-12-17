@@ -2,6 +2,7 @@
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QGroupBox,
@@ -17,6 +18,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from alchemydetect.core.dataset_split import parse_exclude_list, prepare_training_data
 from alchemydetect.core.model_catalog import get_model_names
 from alchemydetect.workers.train_worker import TrainProcess
 
@@ -85,6 +87,49 @@ class TrainTab(QWidget):
         btn_val_json.clicked.connect(lambda: self._browse_to(self._val_json_edit, directory=False))
         row4.addWidget(btn_val_json)
         dg_layout.addLayout(row4)
+
+        # Split and exclude list (optional)
+        row5 = QHBoxLayout()
+        self._split_check = QCheckBox("Split validation images from the training images")
+        self._split_check.setToolTip(
+            "Whole images are held out for validation, and classes are spread evenly.\n"
+            "To use every image for validation once, train each fold with the same seed."
+        )
+        self._split_check.toggled.connect(self._update_split_controls)
+        row5.addWidget(self._split_check)
+        row5.addWidget(QLabel("Folds:"))
+        self._folds_spin = QSpinBox()
+        self._folds_spin.setRange(2, 20)
+        self._folds_spin.setValue(5)
+        self._folds_spin.setToolTip("5 folds hold out one fifth of the images")
+        self._folds_spin.valueChanged.connect(lambda folds: self._fold_spin.setMaximum(folds))
+        row5.addWidget(self._folds_spin)
+        row5.addWidget(QLabel("Validate on fold:"))
+        self._fold_spin = QSpinBox()
+        self._fold_spin.setRange(1, self._folds_spin.value())
+        row5.addWidget(self._fold_spin)
+        row5.addWidget(QLabel("Seed:"))
+        self._seed_spin = QSpinBox()
+        self._seed_spin.setRange(0, 999999)
+        row5.addWidget(self._seed_spin)
+        row5.addStretch(1)
+        dg_layout.addLayout(row5)
+
+        row6 = QHBoxLayout()
+        row6.addWidget(QLabel("Exclude List:"))
+        self._exclude_edit = QLineEdit()
+        self._exclude_edit.setPlaceholderText("(Optional) Text file with one image file name per line to leave out")
+        row6.addWidget(self._exclude_edit)
+        btn_exclude = QPushButton("Browse...")
+        btn_exclude.clicked.connect(
+            lambda: self._browse_to(self._exclude_edit, directory=False, filter_str="Text Files (*.txt);;All Files (*)")
+        )
+        row6.addWidget(btn_exclude)
+        dg_layout.addLayout(row6)
+
+        self._val_widgets = [self._val_images_edit, btn_val_img, self._val_json_edit, btn_val_json]
+        self._split_widgets = [self._folds_spin, self._fold_spin, self._seed_spin]
+        self._update_split_controls(False)
 
         # Dataset info label
         self._dataset_info_label = QLabel("")
@@ -190,11 +235,18 @@ class TrainTab(QWidget):
         self._poll_timer.setInterval(150)
         self._poll_timer.timeout.connect(self._poll_training)
 
-    def _browse_to(self, line_edit, directory=True):
+    def _update_split_controls(self, split):
+        """Use either the split settings or the separate validation files."""
+        for widget in self._split_widgets:
+            widget.setEnabled(split)
+        for widget in self._val_widgets:
+            widget.setEnabled(not split)
+
+    def _browse_to(self, line_edit, directory=True, filter_str="JSON Files (*.json);;All Files (*)"):
         if directory:
             path = browse_directory(self, start_dir=line_edit.text())
         else:
-            path = browse_file(self, start_dir=line_edit.text(), filter_str="JSON Files (*.json);;All Files (*)")
+            path = browse_file(self, start_dir=line_edit.text(), filter_str=filter_str)
         if path:
             line_edit.setText(path)
 
@@ -236,6 +288,23 @@ class TrainTab(QWidget):
 
         val_images = self._val_images_edit.text().strip() or None
         val_json = self._val_json_edit.text().strip() or None
+        split = self._split_check.isChecked()
+        try:
+            exclude = self._read_exclude_list()
+            train_json, val_json = prepare_training_data(
+                train_json,
+                output_dir,
+                val_json=val_json,
+                num_folds=self._folds_spin.value() if split else 0,
+                fold=self._fold_spin.value() - 1,
+                seed=self._seed_spin.value(),
+                exclude=exclude,
+            )
+        except (OSError, ValueError) as e:
+            QMessageBox.critical(self, "Dataset Error", str(e))
+            return
+        if split:
+            val_images = train_images
 
         model_name = self._model_combo.currentText()
 
@@ -250,6 +319,13 @@ class TrainTab(QWidget):
         self._log_viewer.append_log(f"  Images: {summary['num_images']}")
         self._log_viewer.append_log(f"  Annotations: {summary['num_annotations']}")
         self._log_viewer.append_log(f"  Classes ({summary['num_classes']}): {classes_str}")
+        if exclude:
+            self._log_viewer.append_log(f"  Excluded by list: {len(exclude)}")
+        if split:
+            self._log_viewer.append_log(
+                f"  Validation: {get_dataset_summary(val_json)['num_images']} images, fold {self._fold_spin.value()} "
+                f"of {self._folds_spin.value()}, seed {self._seed_spin.value()}"
+            )
         self._log_viewer.append_log(f"  Model: {model_name}")
         lr = self._lr_spin.value()
         iters = self._iter_spin.value()
@@ -302,6 +378,13 @@ class TrainTab(QWidget):
         self._stop_btn.setEnabled(True)
         self._save_btn.setEnabled(False)
         self._poll_timer.start()
+
+    def _read_exclude_list(self):
+        path = self._exclude_edit.text().strip()
+        if not path:
+            return set()
+        with open(path, "r", encoding="utf-8-sig") as f:
+            return parse_exclude_list(f.read())
 
     def _on_stop(self):
         """Request training to stop."""

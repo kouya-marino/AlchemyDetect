@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Train tab: hold out validation images from the training images. Whole images are split
+  into folds with the classes spread evenly, and a seed makes the split repeatable.
+- Train tab: an exclude list, a text file with image file names to leave out.
 - **Save Predictions** in the Inference and Deploy tabs: writes the results of a run as a
   complete COCO JSON file (with scores, and masks when available) or as CSV. Images without
   detections are included, and boxes fit the image as stored, also for rotated photos.
