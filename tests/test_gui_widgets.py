@@ -5,6 +5,7 @@ import os
 
 import cv2
 import numpy as np
+import pytest
 from PyQt6.QtWidgets import QApplication
 
 # Ensure QApplication exists for widget tests
@@ -546,6 +547,34 @@ def test_export_tab_with_damaged_model_info(temp_dir, monkeypatch):
     tab = export_tab.ExportTab()
     tab._on_load_model()
     assert messages and tab._resolved is None
+
+
+@pytest.mark.parametrize("name", ["inference", "deploy"])
+def test_remove_inner_boxes_option(name, monkeypatch):
+    import importlib
+
+    module = importlib.import_module(f"alchemydetect.gui.{name}_tab")
+    started = []
+
+    class Started(Exception):
+        pass
+
+    def worker(*args, **options):
+        started.append(options["remove_inner"])
+        raise Started
+
+    monkeypatch.setattr(module, "InferenceWorker" if name == "inference" else "DeployInferenceWorker", worker)
+    if name == "deploy":
+        monkeypatch.setattr(module, "is_onnxruntime_available", lambda: True)
+    tab = module.InferenceTab() if name == "inference" else module.DeployTab()
+    tab._weights_path, tab._model_path, tab._metadata = "model_final.pth", "model.onnx", {"task": "detection"}
+    for checked in (False, True):
+        assert tab._inner_boxes_check.isChecked() is False  # off by default
+        tab._inner_boxes_check.setChecked(checked)
+        with pytest.raises(Started):
+            tab._start_inference(["a.jpg"])
+        assert tab._run_info["inner_boxes_removed"] is checked
+    assert started == [False, True]
 
 
 def test_inference_tab():

@@ -56,6 +56,7 @@ class InferenceTab(ResultsViewerMixin, QWidget):
         self._threshold_spin.setDecimals(2)
         mg_layout.addWidget(self._threshold_spin)
         mg_layout.addWidget(self._build_suggested_button())
+        mg_layout.addWidget(self._build_inner_boxes_check())
 
         mg_layout.addWidget(QLabel("Device:"))
         self._device_combo = DeviceCombo()
@@ -153,6 +154,7 @@ class InferenceTab(ResultsViewerMixin, QWidget):
             threshold=self._threshold_spin.value(),
             class_names=self._class_names,
             device=self._device_combo.currentData(),
+            remove_inner=self._inner_boxes_check.isChecked(),
         )
         self._worker.result_ready.connect(self._on_result)
         self._worker.progress.connect(self._on_progress)

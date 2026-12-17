@@ -12,6 +12,7 @@ from pathlib import Path
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -126,6 +127,16 @@ class ResultsViewerMixin:
         self._suggested_btn.clicked.connect(lambda: self._threshold_spin.setValue(self._suggested_threshold))
         return self._suggested_btn
 
+    def _build_inner_boxes_check(self):
+        """Checkbox next to the threshold. It applies from the next run on, like the threshold."""
+        self._inner_boxes_check = QCheckBox("Remove inner boxes")
+        self._inner_boxes_check.setToolTip(
+            "Removes a box if at least half of it lies inside a box of the same class with a higher score.\n"
+            "Useful if a large object gets several boxes, for example on tiles. It doesn't change the\n"
+            "NG / OK verdict. Leave it off if small objects can lie inside large ones of the same class."
+        )
+        return self._inner_boxes_check
+
     def _load_verdict_settings(self, model_path):
         """Read the NG classes and suggested threshold saved with a model. Call after loading its classes."""
         self._results_are_current = False
@@ -195,6 +206,7 @@ class ResultsViewerMixin:
             "threshold": round(threshold, 4),
             "class_names": list(self._class_names),
             "ng_classes": list(self._ng_classes),
+            "inner_boxes_removed": self._inner_boxes_check.isChecked(),
         }
         self._results_are_current = True
         self._save_btn.setEnabled(False)

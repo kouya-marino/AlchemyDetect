@@ -12,7 +12,9 @@ class DeployInferenceWorker(ImageInferenceWorker):
     provider_ready = pyqtSignal(str)  # active runtime provider (e.g. CPUExecutionProvider)
     INIT_ERROR_LABEL = "ONNX inference initialization error"
 
-    def __init__(self, model_path, metadata, image_paths, threshold=0.5, class_names=None, device=AUTO):
+    def __init__(
+        self, model_path, metadata, image_paths, threshold=0.5, class_names=None, device=AUTO, remove_inner=False
+    ):
         """
         Args:
             model_path: Path to the exported model (.onnx or .engine).
@@ -21,8 +23,9 @@ class DeployInferenceWorker(ImageInferenceWorker):
             threshold: Confidence threshold.
             class_names: Optional list of class name strings for the overlay.
             device: "auto", "cuda" or "cpu".
+            remove_inner: Remove boxes that lie inside a stronger box of the same class.
         """
-        super().__init__(image_paths, threshold, class_names)
+        super().__init__(image_paths, threshold, class_names, remove_inner)
         self._model_path = model_path
         self._export_metadata = metadata
         self._device = device

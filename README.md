@@ -206,6 +206,11 @@ Your annotation files are never changed. The prepared copies are saved in the ou
 5. Browse results using the navigation buttons
 6. Optional: click **Save Predictions...** (see below)
 
+**Remove inner boxes** removes a box if at least half of it lies inside a box of the same class with a higher score. It
+helps if one large object gets several boxes, which happens most often on tiles. It is off by default, because small
+objects can also lie inside large ones. The NG / OK verdict stays the same. The validation scores in the Train tab
+are always calculated without it. The Deploy tab has the same option.
+
 ### NG / OK verdict
 If the model has NG classes (see **Classes...** in the Train tab), each image gets a verdict:
 
