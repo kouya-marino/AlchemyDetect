@@ -1,0 +1,33 @@
+"""Training frameworks behind the models in the catalog.
+
+Each backend is a module with these functions:
+
+- ``missing_packages()``: None if it can be used, otherwise a message for the user. Cheap: it
+  must not import the framework.
+- ``train(job, reporter)``: train in the current process, save the model in ``job.output_dir``
+  and return ``detect``.
+- ``load_detector(weights_path, threshold, device, config_path=None)``: load a saved model and
+  return ``detect``. Only Detectron2 models have a config file.
+
+``detect`` is a function from a BGR image to Detectron2 ``Instances`` on the CPU, in the
+coordinates of that image. Tiles, validation, the verdict and saving work on ``Instances``, so
+they are the same for every backend.
+"""
+
+from importlib import import_module
+
+DETECTRON2 = "detectron2"
+RFDETR = "rfdetr"
+
+_MODULES = {DETECTRON2: "detectron2_backend", RFDETR: "rfdetr_backend"}
+
+
+def get_backend(name):
+    """Return the backend module.
+
+    Raises:
+        ValueError: For a model from a newer version with an unknown backend.
+    """
+    if name not in _MODULES:
+        raise ValueError(f'This version can\'t use models of type "{name}"')
+    return import_module(f"{__name__}.{_MODULES[name]}")

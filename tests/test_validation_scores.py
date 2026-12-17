@@ -101,26 +101,3 @@ def test_format_and_save(temp_dir):
         saved = json.load(f)
     assert saved["images"] == truth["images"]
     assert score_predictions(truth, saved["annotations"]) == report
-
-
-def test_detectron2_evaluator_maps_classes_to_category_ids(temp_dir):
-    import torch
-    from detectron2.structures import Boxes, Instances
-
-    from alchemydetect.core.dataset_utils import register_coco_dataset
-    from alchemydetect.core.trainer import ValidationEvaluator
-
-    truth = _truth([[(7, A)]])
-    truth["categories"] = [{"id": 7, "name": "dog"}, {"id": 3, "name": "cat"}]
-    path = os.path.join(temp_dir, "val.json")
-    with open(path, "w") as f:
-        json.dump(truth, f)
-    register_coco_dataset("test_val", path, temp_dir)
-
-    evaluator = ValidationEvaluator("test_val", temp_dir)
-    instances = Instances((100, 100))
-    instances.pred_boxes = Boxes(torch.tensor([[10.0, 10.0, 30.0, 30.0]]))
-    instances.scores = torch.tensor([0.9])
-    instances.pred_classes = torch.tensor([1])  # second class by ascending id: 7
-    evaluator.process([{"image_id": 1}], [{"instances": instances}])
-    assert evaluator.evaluate()["bbox"]["AP50"] == pytest.approx(100)

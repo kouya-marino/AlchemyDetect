@@ -124,19 +124,16 @@ def test_train_tab_split_and_exclude(temp_dir, monkeypatch):
     tab._on_start()
     tab._poll_timer.stop()
 
-    cfg, (train, val), tiling, device, ng_classes = started[0]
-    assert ng_classes is None
-    assert device == "auto"
-    assert tiling is None
+    job = started[0][0]
+    assert job.ng_classes is None and job.tiling is None and job.device == "auto"
+    assert job.train_images == job.val_images == temp_dir
     names = []
-    for ds in (train, val):
-        assert ds["image_root"] == temp_dir
-        with open(ds["json_path"]) as f:
+    for path in (job.train_json, job.val_json):
+        with open(path) as f:
             names.append({i["file_name"] for i in json.load(f)["images"]})
     assert len(names[0]) == 6 and len(names[1]) == 2
     assert not names[0] & names[1]
     assert not {"3.jpg", "4.jpg"} & (names[0] | names[1])
-    assert cfg.DATASETS.TEST == ("alchemy_val",)
     assert "2 images, fold 4 of 4" in tab._log_viewer.toPlainText()
 
 
@@ -186,7 +183,7 @@ def test_train_tab_refuses_mask_model_without_masks(temp_dir, monkeypatch):
     tab._on_start()
     tab._poll_timer.stop()
     assert len(started) == 1 and len(errors) == 1
-    assert started[0][0].DATALOADER.FILTER_EMPTY_ANNOTATIONS is False
+    assert started[0][0].model_name == "Faster R-CNN (R50-FPN)"
 
 
 def test_train_tab_needs_complete_validation_input(temp_dir, monkeypatch):
@@ -222,7 +219,7 @@ def test_train_tab_passes_tile_settings(temp_dir, monkeypatch):
     tab._whole_image_check.setChecked(False)
     tab._on_start()
     tab._poll_timer.stop()
-    assert started[0][2] == TileSettings(size=1536, overlap=0.25, whole_image=False)
+    assert started[0][0].tiling == TileSettings(size=1536, overlap=0.25, whole_image=False)
 
 
 def test_save_model_keeps_tile_settings(temp_dir, monkeypatch):
@@ -234,7 +231,7 @@ def test_save_model_keeps_tile_settings(temp_dir, monkeypatch):
     os.makedirs(source)
     os.makedirs(target)
     open(os.path.join(source, "model_final.pth"), "w").close()
-    write_model_info(source, TileSettings(size=640))
+    write_model_info(source, tiling=TileSettings(size=640))
     monkeypatch.setattr(dialogs.QFileDialog, "getExistingDirectory", lambda *args: target)
     monkeypatch.setattr(dialogs.QMessageBox, "information", lambda *args: None)
     dialogs.save_model_dialog(None, source)
@@ -285,9 +282,9 @@ def test_train_tab_class_rules(temp_dir, monkeypatch):
     assert "NG: animal" in tab._classes_label.text()
     tab._on_start()
     tab._poll_timer.stop()
-    dataset_info, ng_classes = started[0][1], started[0][4]
-    assert ng_classes == ["animal"]
-    with open(dataset_info[0]["json_path"]) as f:
+    job = started[0][0]
+    assert job.ng_classes == ["animal"]
+    with open(job.train_json) as f:
         assert json.load(f)["categories"] == [{"id": 1, "name": "animal"}]
 
     tab._train_json_edit.setText("other.json")  # rules belong to one annotation file
@@ -382,6 +379,37 @@ def test_ng_class_dialog():
     assert dialog.ng_classes() == ["hole"]
     dialog._list.item(1).setCheckState(Qt.CheckState.Checked)
     assert dialog.ng_classes() == ["hole", "knot"]
+
+
+def test_train_tab_model_defaults_and_checks(temp_dir, monkeypatch):
+    from alchemydetect.core.backends import rfdetr_backend
+    from alchemydetect.gui import train_tab
+
+    tab = train_tab.TrainTab()
+    shown, started = [], []
+    monkeypatch.setattr(train_tab.QMessageBox, "critical", lambda parent, title, text: shown.append(text))
+    monkeypatch.setattr(train_tab.QMessageBox, "warning", lambda parent, title, text: shown.append(text))
+    monkeypatch.setattr(tab._train_process, "start", lambda *args: started.append(args))
+    tab._train_images_edit.setText(temp_dir)
+    tab._train_json_edit.setText(_split_dataset(temp_dir))
+    tab._output_dir_edit.setText(os.path.join(temp_dir, "out"))
+    assert (tab._lr_spin.value(), tab._image_size_spin.value()) == (0.0025, 800)
+
+    tab._model_combo.setCurrentText("RF-DETR (Small)")
+    assert (tab._lr_spin.value(), tab._image_size_spin.value()) == (0.0001, 512)
+
+    monkeypatch.setattr(rfdetr_backend, "find_spec", lambda name: None)
+    tab._on_start()
+    assert "alchemydetect[rfdetr]" in shown.pop() and not started
+
+    monkeypatch.setattr(rfdetr_backend, "find_spec", lambda name: True)
+    tab._image_size_spin.setValue(800)
+    tab._on_start()
+    tab._poll_timer.stop()
+    assert started.pop()[0].image_size == 800  # 25 x 32
+    tab._image_size_spin.setValue(810)
+    tab._on_start()
+    assert "800 or 832" in shown.pop() and not started
 
 
 def test_export_tab():

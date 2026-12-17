@@ -5,7 +5,8 @@ from pathlib import Path
 
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
-from alchemydetect.core.model_info import MODEL_INFO_FILENAME, read_tiling
+from alchemydetect.core.backends import DETECTRON2
+from alchemydetect.core.model_info import MODEL_INFO_FILENAME, read_backend, read_tiling
 
 
 def browse_directory(parent, title="Select Directory", start_dir=""):
@@ -64,7 +65,8 @@ def load_model_dialog(parent):
     """Open dialogs to select a model weights file and its config.
 
     Returns:
-        (config_yaml_path, weights_path) or (None, None) if cancelled.
+        (config_yaml_path, weights_path), or (None, None) if cancelled. Only Detectron2 models have a
+        config, it is None for others.
     """
     weights_path, _ = QFileDialog.getOpenFileName(
         parent, "Select Model Weights", "", "PyTorch Weights (*.pth);;All Files (*)"
@@ -72,8 +74,11 @@ def load_model_dialog(parent):
     if not weights_path:
         return None, None
 
-    # Try to auto-find config.yaml in the same directory
     weights_dir = Path(weights_path).parent
+    if read_backend(weights_dir) != DETECTRON2:
+        return None, weights_path
+
+    # Try to auto-find config.yaml in the same directory
     auto_config = weights_dir / "config.yaml"
 
     if auto_config.exists():

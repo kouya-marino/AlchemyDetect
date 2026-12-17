@@ -24,6 +24,16 @@ A desktop GUI application for training and running inference with Detectron2 mod
 | Mask R-CNN (R50-FPN, R101-FPN, X101-FPN) | Instance Segmentation |
 | Cascade Mask R-CNN (R50-FPN) | Instance Segmentation |
 
+**RF-DETR** models need an extra install: `pip install "alchemydetect[rfdetr]"` (PyTorch 2.4 or newer).
+
+| Model | Task | Image size |
+|-------|------|------------|
+| RF-DETR Nano, Small, Medium, Large | Object Detection | 384, 512, 576, 704 |
+| RF-DETR Seg Nano, Small, Medium, Large, XLarge, 2XLarge | Instance Segmentation | 312 to 768 |
+
+RF-DETR squeezes every image to a square of the image size. Use tiles for small objects in large photos.
+These models can't be exported yet.
+
 Cascade models refine their boxes in several steps, which gives more exact boxes. X101 is the largest
 backbone: more accurate on COCO, but slower, and with 8 GB of GPU memory you may need a batch size of 1.
 
@@ -32,6 +42,9 @@ backbone: more accurate on COCO, but slower, and with 8 GB of GPU memory you may
 ```bash
 # Install dependencies (see INSTALL.md for detailed setup)
 pip install -r requirements.txt
+
+# Optional: RF-DETR models
+pip install "alchemydetect[rfdetr]"
 
 # Run the application
 python main.py

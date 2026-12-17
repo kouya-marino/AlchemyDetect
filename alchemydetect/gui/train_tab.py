@@ -20,11 +20,13 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from alchemydetect.core.backends import get_backend
 from alchemydetect.core.class_rules import class_groups, count_labels, default_rules, ng_class_names
 from alchemydetect.core.dataset_filter import count_objects_without_mask
 from alchemydetect.core.dataset_split import parse_exclude_list, prepare_training_data
-from alchemydetect.core.model_catalog import get_model_names, get_task
+from alchemydetect.core.model_catalog import get_entry, get_model_names
 from alchemydetect.core.tiling import TileSettings
+from alchemydetect.core.train_job import TrainJob
 from alchemydetect.workers.train_worker import TrainProcess
 
 from .class_dialog import ClassDialog
@@ -208,6 +210,7 @@ class TrainTab(QWidget):
         mg_layout = QVBoxLayout(model_group)
         self._model_combo = QComboBox()
         self._model_combo.addItems(get_model_names())
+        self._model_combo.setToolTip("Choosing a model sets the learning rate and image size that suit it")
         mg_layout.addWidget(self._model_combo)
         config_row.addWidget(model_group)
 
@@ -238,7 +241,7 @@ class TrainTab(QWidget):
 
         hp_layout.addWidget(QLabel("Image Size:"))
         self._image_size_spin = QSpinBox()
-        self._image_size_spin.setRange(320, 4000)
+        self._image_size_spin.setRange(192, 4000)
         self._image_size_spin.setValue(800)
         self._image_size_spin.setSingleStep(100)
         self._image_size_spin.setToolTip(
@@ -247,6 +250,8 @@ class TrainTab(QWidget):
             "If the GPU runs out of memory, use a smaller batch size."
         )
         hp_layout.addWidget(self._image_size_spin)
+        self._model_combo.currentTextChanged.connect(self._set_model_defaults)
+        self._set_model_defaults(self._model_combo.currentText())
 
         config_row.addWidget(hp_group)
         main_layout.addLayout(config_row)
@@ -332,6 +337,13 @@ class TrainTab(QWidget):
         if dialog.exec():
             self._set_class_rules(dialog.rules())
 
+    def _set_model_defaults(self, model_name):
+        """Each model type needs its own learning rate and image size."""
+        model = get_entry(model_name)
+        self._lr_spin.setValue(model["lr"])
+        self._image_size_spin.setSingleStep(100 if model["image_size_step"] == 1 else model["image_size_step"])
+        self._image_size_spin.setValue(model["image_size"])
+
     def _update_split_controls(self, split):
         """Use either the split settings or the separate validation files."""
         for widget in self._split_widgets:
@@ -375,6 +387,22 @@ class TrainTab(QWidget):
             QMessageBox.warning(self, "Missing Fields", "Please fill in Train Images, Train JSON, and Output Dir.")
             return
 
+        model_name = self._model_combo.currentText()
+        model = get_entry(model_name)
+        missing_packages = get_backend(model["backend"]).missing_packages()
+        if missing_packages:
+            QMessageBox.critical(self, "Missing Package", missing_packages)
+            return
+        image_size, step = self._image_size_spin.value(), model["image_size_step"]
+        if image_size % step:
+            lower = image_size // step * step
+            QMessageBox.warning(
+                self,
+                "Image Size",
+                f"{model_name} needs an image size that is a multiple of {step}, such as {lower} or {lower + step}.",
+            )
+            return
+
         # Validate dataset
         from alchemydetect.core.dataset_utils import get_dataset_summary, validate_coco_json
 
@@ -413,8 +441,7 @@ class TrainTab(QWidget):
         if split:
             val_images = train_images
 
-        model_name = self._model_combo.currentText()
-        if get_task(model_name) == "instance_segmentation":
+        if model["task"] == "instance_segmentation":
             with open(train_json, "r", encoding="utf-8") as f:
                 missing = count_objects_without_mask(json.load(f))
             if missing:
@@ -453,7 +480,6 @@ class TrainTab(QWidget):
         lr = self._lr_spin.value()
         iters = self._iter_spin.value()
         batch = self._batch_spin.value()
-        image_size = self._image_size_spin.value()
         self._log_viewer.append_log(f"  LR: {lr} | Iterations: {iters} | Batch: {batch} | Image size: {image_size}")
         tiling = None
         if self._tiles_check.isChecked():
@@ -468,38 +494,24 @@ class TrainTab(QWidget):
             )
         self._log_viewer.append_log("")
 
-        try:
-            from alchemydetect.core.config_builder import build_cfg
-
-            cfg = build_cfg(
-                model_name=model_name,
-                train_images_dir=train_images,
-                train_json=train_json,
-                output_dir=output_dir,
-                lr=self._lr_spin.value(),
-                max_iter=self._iter_spin.value(),
-                batch_size=self._batch_spin.value(),
-                val_images_dir=val_images,
-                val_json=val_json,
-                image_size=image_size,
-            )
-        except Exception as e:
-            QMessageBox.critical(self, "Config Error", str(e))
-            return
-
         self._last_output_dir = output_dir
-
-        # Build dataset info for the child process to re-register
-        dataset_info = [
-            {"name": "alchemy_train", "json_path": train_json, "image_root": train_images},
-        ]
-        if val_images and val_json:
-            dataset_info.append(
-                {"name": "alchemy_val", "json_path": val_json, "image_root": val_images},
-            )
-
+        job = TrainJob(
+            model_name=model_name,
+            output_dir=output_dir,
+            train_json=train_json,
+            train_images=train_images,
+            val_json=val_json,
+            val_images=val_images,
+            lr=lr,
+            max_iter=iters,
+            batch_size=batch,
+            image_size=image_size,
+            tiling=tiling,
+            device=self._device_combo.currentData(),
+            ng_classes=ng_classes,
+        )
         try:
-            self._train_process.start(cfg, dataset_info, tiling, self._device_combo.currentData(), ng_classes)
+            self._train_process.start(job)
         except Exception as e:
             QMessageBox.critical(self, "Training Error", str(e))
             return
