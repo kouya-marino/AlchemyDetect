@@ -202,7 +202,7 @@ class ExportTab(QWidget):
             return
         try:
             self._resolved = resolve_model_dir(weights_path)
-        except FileNotFoundError as e:
+        except (FileNotFoundError, ValueError) as e:
             QMessageBox.critical(self, "Load Model", str(e))
             self._resolved = None
             return

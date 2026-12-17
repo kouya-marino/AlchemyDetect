@@ -120,3 +120,17 @@ def test_exported_nanodet_gives_the_same_detections(tmp_path):
     assert len(original) == len(exported) > 0
     assert torch.allclose(original.pred_boxes.tensor, exported.pred_boxes.tensor, atol=0.05)
     assert torch.allclose(original.scores, exported.scores, atol=1e-4)
+
+
+@pytest.mark.parametrize("name", ["OnnxRuntimeInferencer", "TensorRTInferencer"])
+def test_both_runtimes_use_the_candidates(name, monkeypatch):
+    from alchemydetect.core import runtime_inferencer
+
+    kind = getattr(runtime_inferencer, name)
+    inferencer = kind.__new__(kind)  # without a real model
+    metadata = {"candidates": _spec().as_dict(), "score_thresh": None, "preprocessing": {}}
+    runtime_inferencer._RuntimeInferencer.__init__(inferencer, metadata)
+    outputs = [("scores", np.float32([[[0.9]]])), ("boxes", np.float32([[[0, 0, 32, 32]]]))]
+    monkeypatch.setattr(inferencer, "_run", lambda values: outputs if values.shape == (1, 3, 64, 64) else None)
+    found = inferencer.infer(_image(), 0.5)
+    assert found.pred_boxes.tensor.tolist() == [[0, 0, 100, 50]]

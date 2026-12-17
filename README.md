@@ -242,6 +242,8 @@ review them as drafts.
 > RF-DETR, YOLO and NanoDet-Plus models are exported for the image size they were trained with, so the size,
 > dynamic axes and score options don't apply to them. To run them in the Deploy tab, their training packages are not
 > needed. TensorRT engines of these models have not been tested yet.
+> YOLO26 scores can differ slightly between the Inference and Deploy tabs on images that aren't square, because the
+> exported model pads them differently. Check the threshold in the tab you will use.
 >
 > Detection models (Faster R-CNN, RetinaNet) export reliably. Mask R-CNN
 > (instance segmentation) export is **experimental**.

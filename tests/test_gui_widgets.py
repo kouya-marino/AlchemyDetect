@@ -533,6 +533,21 @@ def test_export_tab_with_other_models(temp_dir, monkeypatch):
     assert not tab._height_spin.isEnabled() and not tab._dynamic_check.isEnabled() and tab._fp16_check.isEnabled()
 
 
+def test_export_tab_with_damaged_model_info(temp_dir, monkeypatch):
+    from alchemydetect.gui import export_tab
+
+    weights = os.path.join(temp_dir, "model_final.pth")
+    open(weights, "w").close()
+    with open(os.path.join(temp_dir, "model_info.json"), "w") as f:
+        f.write("{")
+    messages = []
+    monkeypatch.setattr(export_tab, "load_model_dialog", lambda parent: (None, weights))
+    monkeypatch.setattr(export_tab.QMessageBox, "critical", lambda *args: messages.append(args[2]))
+    tab = export_tab.ExportTab()
+    tab._on_load_model()
+    assert messages and tab._resolved is None
+
+
 def test_inference_tab():
     from alchemydetect.gui.inference_tab import InferenceTab
 
