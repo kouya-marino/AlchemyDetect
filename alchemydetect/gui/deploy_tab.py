@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
 from alchemydetect.core.exporter import is_onnxruntime_available, is_tensorrt_available
 from alchemydetect.workers.deploy_inference_worker import DeployInferenceWorker
 
+from .device_combo import DeviceCombo
 from .dialogs import browse_directory, browse_file, describe_tiling
 from .results_viewer import ResultsViewerMixin
 
@@ -56,6 +57,10 @@ class DeployTab(ResultsViewerMixin, QWidget):
         self._threshold_spin.setSingleStep(0.05)
         self._threshold_spin.setDecimals(2)
         mg_layout.addWidget(self._threshold_spin)
+
+        mg_layout.addWidget(QLabel("Device:"))
+        self._device_combo = DeviceCombo()
+        mg_layout.addWidget(self._device_combo)
 
         main_layout.addWidget(model_group)
 
@@ -190,6 +195,7 @@ class DeployTab(ResultsViewerMixin, QWidget):
             image_paths,
             threshold=self._threshold_spin.value(),
             class_names=self._class_names,
+            device=self._device_combo.currentData(),
         )
         self._worker.result_ready.connect(self._on_result)
         self._worker.progress.connect(self._on_progress)

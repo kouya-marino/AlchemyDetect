@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
 
 from alchemydetect.workers.inference_worker import InferenceWorker
 
+from .device_combo import DeviceCombo
 from .dialogs import browse_directory, browse_file, describe_tiling, load_model_dialog
 from .results_viewer import ResultsViewerMixin
 
@@ -54,6 +55,10 @@ class InferenceTab(ResultsViewerMixin, QWidget):
         self._threshold_spin.setSingleStep(0.05)
         self._threshold_spin.setDecimals(2)
         mg_layout.addWidget(self._threshold_spin)
+
+        mg_layout.addWidget(QLabel("Device:"))
+        self._device_combo = DeviceCombo()
+        mg_layout.addWidget(self._device_combo)
 
         main_layout.addWidget(model_group)
 
@@ -145,6 +150,7 @@ class InferenceTab(ResultsViewerMixin, QWidget):
             image_paths,
             threshold=self._threshold_spin.value(),
             class_names=self._class_names,
+            device=self._device_combo.currentData(),
         )
         self._worker.result_ready.connect(self._on_result)
         self._worker.progress.connect(self._on_progress)
