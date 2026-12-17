@@ -13,8 +13,9 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .backends import DETECTRON2
 from .device import AUTO, resolve_device
-from .model_info import MODEL_INFO_FILENAME
+from .model_info import MODEL_INFO_FILENAME, read_backend
 
 # Bake a low score threshold into the exported model so the deployment runtime
 # can apply the user's threshold freely; a high baked threshold would otherwise
@@ -63,12 +64,15 @@ def resolve_model_dir(weights_path):
 
     Raises:
         FileNotFoundError: If the weights file or its sibling config.yaml is missing.
+        ValueError: If models of this type can't be exported yet.
     """
     weights = Path(weights_path)
     if not weights.is_file():
         raise FileNotFoundError(f"Weights file not found: {weights}")
 
     model_dir = weights.parent
+    if read_backend(model_dir) != DETECTRON2:
+        raise ValueError("Only Detectron2 models can be exported so far. Use this model in the Inference tab.")
     config_path = model_dir / CONFIG_FILENAME
     if not config_path.is_file():
         raise FileNotFoundError(

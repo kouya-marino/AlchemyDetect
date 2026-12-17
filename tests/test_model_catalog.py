@@ -3,6 +3,7 @@
 from alchemydetect.core.model_catalog import (
     get_config_path,
     get_detection_models,
+    get_entry,
     get_model_names,
     get_segmentation_models,
     get_task,
@@ -11,21 +12,21 @@ from alchemydetect.core.model_catalog import (
 
 def test_get_model_names():
     names = get_model_names()
-    assert len(names) == 10
+    assert len(names) == len(set(names)) == 20
     assert "Faster R-CNN (R50-FPN)" in names
     assert "Mask R-CNN (R50-FPN)" in names
 
 
 def test_get_detection_models():
     models = get_detection_models()
-    assert len(models) == 6
+    assert len(models) == 10
     for name in models:
         assert get_task(name) == "detection"
 
 
 def test_get_segmentation_models():
     models = get_segmentation_models()
-    assert len(models) == 4
+    assert len(models) == 10
     for name in models:
         assert get_task(name) == "instance_segmentation"
 
@@ -40,3 +41,10 @@ def test_get_task():
     assert get_task("Faster R-CNN (R50-FPN)") == "detection"
     assert get_task("Mask R-CNN (R50-FPN)") == "instance_segmentation"
     assert get_task("RetinaNet (R50-FPN)") == "detection"
+
+
+def test_default_image_size_fits_the_model():
+    for name in get_model_names():
+        entry = get_entry(name)
+        assert entry["image_size"] % entry["image_size_step"] == 0
+        assert entry["lr"] > 0

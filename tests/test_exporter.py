@@ -99,10 +99,19 @@ def test_copy_sidecar_files_keeps_tile_settings(temp_dir):
     from alchemydetect.core.tiling import TileSettings
 
     model_dir = _make_model_dir(temp_dir)
-    write_model_info(model_dir, TileSettings(size=512))
+    write_model_info(model_dir, tiling=TileSettings(size=512))
     out_dir = os.path.join(temp_dir, "out")
     assert len(copy_sidecar_files(model_dir, out_dir)) == 3
     assert read_tiling(out_dir) == TileSettings(size=512)
+
+
+def test_other_backends_cannot_be_exported_yet(temp_dir):
+    from alchemydetect.core.model_info import write_model_info
+
+    model_dir = _make_model_dir(temp_dir)
+    write_model_info(model_dir, "rfdetr", "RF-DETR (Nano)")
+    with pytest.raises(ValueError, match="Only Detectron2 models"):
+        resolve_model_dir(os.path.join(model_dir, "model_final.pth"))
 
 
 def test_copy_sidecar_files_partial(temp_dir):

@@ -93,7 +93,7 @@ class InferenceTab(ResultsViewerMixin, QWidget):
 
     def _on_load_model(self):
         config_path, weights_path = load_model_dialog(self)
-        if config_path and weights_path:
+        if weights_path:
             self._config_path = config_path
             self._weights_path = weights_path
             name = Path(weights_path).parent.name
@@ -127,7 +127,7 @@ class InferenceTab(ResultsViewerMixin, QWidget):
             self._start_inference([str(p) for p in paths])
 
     def _start_inference(self, image_paths):
-        if not self._config_path or not self._weights_path:
+        if not self._weights_path:
             QMessageBox.warning(self, "No Model", "Please load a model first.")
             return
 

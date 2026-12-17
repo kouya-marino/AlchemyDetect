@@ -5,8 +5,16 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- RF-DETR models (Apache-2.0), an optional install with `pip install "alchemydetect[rfdetr]"`:
+  four sizes for boxes and six for masks. They work with tiles, validation scores, the NG / OK
+  verdict, saved predictions and the device choice like the other models. Export comes later.
+- Choosing a model sets a learning rate and image size that suit it.
 - New models: Cascade R-CNN and Cascade Mask R-CNN (R50-FPN), and Faster R-CNN and
   Mask R-CNN with the larger X101-FPN backbone.
+
+### Changed
+- All models go through one interface (`core/backends`), and validation is the same code for all
+  of them. `TrainProcess.start()` takes a `TrainJob`.
 
 ## [0.6.0] - 2026-12-17
 
