@@ -9,7 +9,14 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from alchemydetect.core.backends import get_backend, libreyolo_backend, rfdetr_backend, ultralytics_backend, yolo_files
+from alchemydetect.core.backends import (
+    get_backend,
+    libreyolo_backend,
+    nanodet_backend,
+    rfdetr_backend,
+    ultralytics_backend,
+    yolo_files,
+)
 from alchemydetect.core.model_catalog import MODEL_ZOO
 from alchemydetect.core.train_job import TrainJob, TrainReporter
 
@@ -181,3 +188,93 @@ def test_yolo_stops_at_the_requested_iteration():
 def test_yolo_missing_package_message_names_the_license(monkeypatch):
     monkeypatch.setattr(ultralytics_backend, "find_spec", lambda name: None)
     assert "AGPL-3.0" in ultralytics_backend.missing_packages()
+
+
+# --- NanoDet --------------------------------------------------------------- #
+def test_nanodet_learning_rate():
+    factors = [nanodet_backend.learning_rate_factor(i, 1000) for i in range(1000)]
+    assert (
+        factors[0] < 0.02
+        and max(factors) == pytest.approx(1, abs=0.03)
+        and factors[-1] == pytest.approx(0.05, abs=0.01)
+    )
+    assert nanodet_backend.learning_rate_factor(0, 1) == pytest.approx(1)  # no warmup in a tiny training
+
+
+def test_nanodet_batches(tmp_path):
+    job = _rfdetr_job(str(tmp_path))
+    job.image_size, job.batch_size, job.max_iter = 64, 3, 5
+    dataset, num_classes = nanodet_backend._load_dataset(job)
+    assert (len(dataset), num_classes) == (2, 2)
+    batches = list(nanodet_backend._batches(dataset, job))
+    assert len(batches) == 5 and batches[0]["img"].shape == (3, 3, 64, 64)
+    labels = {int(label) for batch in batches for classes in batch["gt_labels"] for label in classes}
+    assert labels == {1}  # "hole" is the second class by id
+    assert any(len(boxes) == 0 for batch in batches for boxes in batch["gt_bboxes"])  # image without objects
+
+
+def test_nanodet_trains_and_loads_again(tmp_path, monkeypatch):
+    import torch
+
+    from alchemydetect.third_party.nanodet import NanoDetPlus
+
+    # Stands in for the COCO weights: the right tensors, for 80 classes.
+    pretrained = {f"avg_model.{name}": value for name, value in NanoDetPlus("1.0x", 80).state_dict().items()}
+    torch.save({"state_dict": pretrained}, tmp_path / "coco.ckpt")
+    monkeypatch.setattr(nanodet_backend, "download_weights", lambda url: tmp_path / "coco.ckpt")
+    job = _rfdetr_job(str(tmp_path))
+    job.model_name, job.device = "NanoDet-Plus (m, 320)", "cpu"
+    job.image_size, job.batch_size, job.max_iter, job.output_dir = 64, 2, 2, str(tmp_path)
+    reporter = TrainReporter(types.SimpleNamespace(put=lambda m: None), types.SimpleNamespace(is_set=lambda: False))
+
+    detect = nanodet_backend.train(job, reporter)
+    image = np.random.default_rng(0).integers(0, 255, (30, 60, 3), dtype=np.uint8)
+    instances = detect(image)
+    assert instances.image_size == (30, 60)
+    again = nanodet_backend.load_detector(str(tmp_path / "model_final.pth"), 0.05, "cpu")(image)
+    assert torch.equal(instances.pred_boxes.tensor, again.pred_boxes.tensor)
+    assert len(nanodet_backend.load_detector(str(tmp_path / "model_final.pth"), 1.1, "cpu")(image)) == 0
+
+
+def test_copied_code_comes_with_its_license():
+    import alchemydetect.third_party.nanodet as nanodet
+
+    folder = os.path.dirname(nanodet.__file__)
+    with open(os.path.join(folder, "LICENSE")) as f:
+        assert "Apache License" in f.read()
+    for name in os.listdir(folder):
+        if name.endswith(".py") and name != "__init__.py":
+            with open(os.path.join(folder, name)) as f:
+                assert "Copyright" in f.read(200)
+
+
+class _Harmful:
+    def __reduce__(self):
+        return os.mkdir, ("should_not_exist",)
+
+
+class ModelCheckpoint:
+    """Stands in for the class that is named in some of the weights files."""
+
+
+def test_nanodet_weights_files_cannot_run_code(tmp_path, monkeypatch):
+    import torch
+
+    monkeypatch.chdir(tmp_path)
+    torch.save({"state_dict": {}, "extra": _Harmful()}, tmp_path / "bad.ckpt")
+    with pytest.raises(Exception, match="Not allowed in a weights file"):
+        torch.load(tmp_path / "bad.ckpt", weights_only=False, pickle_module=nanodet_backend._TensorsOnly)
+    assert not (tmp_path / "should_not_exist").exists()
+
+
+def test_nanodet_weights_files_may_name_the_lightning_class(tmp_path, monkeypatch):
+    import sys
+
+    import torch
+
+    name = "pytorch_lightning.callbacks.model_checkpoint"
+    monkeypatch.setitem(sys.modules, name, types.SimpleNamespace(ModelCheckpoint=ModelCheckpoint))
+    monkeypatch.setattr(ModelCheckpoint, "__module__", name)
+    torch.save({"state_dict": {"a": torch.ones(2)}, "callbacks": {ModelCheckpoint: 1}}, tmp_path / "ok.ckpt")
+    loaded = torch.load(tmp_path / "ok.ckpt", weights_only=False, pickle_module=nanodet_backend._TensorsOnly)
+    assert loaded["callbacks"] == {"ModelCheckpoint": 1} and loaded["state_dict"]["a"].tolist() == [1, 1]

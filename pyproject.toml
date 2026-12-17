@@ -77,6 +77,9 @@ alchemydetect = "alchemydetect.app:main"
 [tool.setuptools.packages.find]
 include = ["alchemydetect*"]
 
+[tool.setuptools.package-data]
+"alchemydetect.third_party.nanodet" = ["LICENSE", "README.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v --tb=short"
@@ -84,6 +87,7 @@ addopts = "-v --tb=short"
 [tool.ruff]
 target-version = "py310"
 line-length = 120
+extend-exclude = ["alchemydetect/third_party"]  # copied code stays as it is
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]

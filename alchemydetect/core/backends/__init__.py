@@ -20,12 +20,14 @@ DETECTRON2 = "detectron2"
 RFDETR = "rfdetr"
 ULTRALYTICS = "ultralytics"
 LIBREYOLO = "libreyolo"
+NANODET = "nanodet"
 
 _MODULES = {
     DETECTRON2: "detectron2_backend",
     RFDETR: "rfdetr_backend",
     ULTRALYTICS: "ultralytics_backend",
     LIBREYOLO: "libreyolo_backend",
+    NANODET: "nanodet_backend",
 }
 
 

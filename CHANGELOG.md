@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- NanoDet-Plus models for small devices, in four versions, for boxes. No extra install is needed:
+  the model code is included, under its own Apache-2.0 license (`third_party/nanodet`).
 - YOLOv9 models in four sizes and YOLOX models in six sizes, for boxes. An optional install with
   `pip install "alchemydetect[libreyolo]"`, with permissive licenses (MIT and Apache-2.0).
 - YOLO26 models, an optional install with `pip install "alchemydetect[yolo26]"`: five sizes for

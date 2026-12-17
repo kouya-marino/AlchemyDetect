@@ -51,8 +51,15 @@ A desktop GUI application for training and running inference with Detectron2 mod
 | YOLOX Nano, Tiny | Object Detection | 416 |
 | YOLOX Small, Medium, Large, XLarge | Object Detection | 640 |
 
-RF-DETR squeezes every image to a square of the image size. Use tiles for small objects in large photos.
-RF-DETR and YOLO models can't be exported yet.
+**NanoDet-Plus** models are made for small devices, with only 1.2 to 2.4 million parameters. They need no extra
+install, but are weaker on small objects.
+
+| Model | Task | Image size |
+|-------|------|------------|
+| NanoDet-Plus m, m-1.5x | Object Detection | 320, 416 |
+
+RF-DETR and NanoDet-Plus squeeze every image to a square of the image size. Use tiles for small objects in large photos.
+Only Detectron2 models can be exported so far.
 
 Cascade models refine their boxes in several steps, which gives more exact boxes. X101 is the largest
 backbone: more accurate on COCO, but slower. It needs nearly 7 GB of GPU memory for a batch size of 2, and 4.5 GB
