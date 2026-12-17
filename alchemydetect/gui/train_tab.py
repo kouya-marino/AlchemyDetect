@@ -300,6 +300,14 @@ class TrainTab(QWidget):
         val_images = self._val_images_edit.text().strip() or None
         val_json = self._val_json_edit.text().strip() or None
         split = self._split_check.isChecked()
+        if not split and (val_images or val_json):
+            if not (val_images and val_json):
+                QMessageBox.warning(self, "Missing Fields", "Validation needs both Val Images and Val JSON.")
+                return
+            is_valid, msg = validate_coco_json(val_json, val_images)
+            if not is_valid:
+                QMessageBox.critical(self, "Validation Dataset Error", msg)
+                return
         try:
             exclude = self._read_exclude_list()
             train_json, val_json, notes = prepare_training_data(

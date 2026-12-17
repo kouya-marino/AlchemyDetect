@@ -178,3 +178,11 @@ def test_ignore_regions_do_not_affect_the_folds():
         )
     for fold in make_folds(coco, 4):
         assert len([i for i in fold if i > 4]) == 1
+
+
+def test_prepare_rejects_different_validation_classes(temp_dir):
+    val = _coco([[1]])
+    val["categories"][0]["name"] = "other"
+    train, val = _write(temp_dir, "train.json", _coco([[1]])), _write(temp_dir, "val.json", val)
+    with pytest.raises(ValueError, match="same classes"):
+        prepare_training_data(train, temp_dir, val)

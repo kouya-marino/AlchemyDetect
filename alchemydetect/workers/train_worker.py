@@ -37,10 +37,9 @@ def _train_process_entry(cfg_yaml, output_dir, dataset_info, metric_queue, stop_
         root_logger.addHandler(queue_handler)
         root_logger.setLevel(logging.INFO)
 
-        # Also capture detectron2 logger
-        d2_logger = logging.getLogger("detectron2")
-        d2_logger.addHandler(queue_handler)
-        d2_logger.setLevel(logging.INFO)
+        # Detectron2 sets up its own output unless its logger is already enabled. Its messages
+        # reach the root handler above, so a second handler here would log each line twice.
+        logging.getLogger("detectron2").setLevel(logging.INFO)
 
         # Re-register datasets in the child process (spawn creates a fresh process)
         for ds in dataset_info:
