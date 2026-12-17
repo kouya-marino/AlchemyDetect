@@ -72,7 +72,9 @@ def cut_annotations(annotations, window):
         if visible < MIN_VISIBLE_SHARE * w * h and visible < MIN_TILE_SHARE * (x2 - x1) * (y2 - y1):
             continue
         new = {**ann, "bbox": [left - x1, top - y1, right - left, bottom - top], "area": visible}
-        if ann.get("segmentation"):
+        if not is_object(ann):
+            new.pop("segmentation", None)  # often RLE, and not needed for an ignore region
+        elif ann.get("segmentation"):
             if isinstance(ann["segmentation"], dict):
                 raise ValueError("Tiles need masks stored as polygons, but this dataset has RLE masks")
             polygons = [_clip_polygon(polygon, window) for polygon in ann["segmentation"]]

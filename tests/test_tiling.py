@@ -60,6 +60,8 @@ def test_cut_annotations_clips_masks():
     assert (min(xs), max(xs), min(ys), max(ys)) == (0, 50, 20, 40)
     with pytest.raises(ValueError, match="RLE"):
         cut_annotations([{**square, "segmentation": {"size": [1, 1], "counts": "x"}}], (100, 100, 200, 200))
+    region = {**square, "iscrowd": 1, "segmentation": {"size": [1, 1], "counts": "x"}}
+    assert "segmentation" not in cut_annotations([region], (100, 100, 200, 200))[0]
 
 
 def _dataset(temp_dir, size=(300, 200)):

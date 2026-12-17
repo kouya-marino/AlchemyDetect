@@ -160,6 +160,16 @@ It also counts images with objects where nothing was detected, and images withou
 something was. The output directory gets `validation_scores.json`, and `validation_predictions.json`
 with all detections, including low scores, as a COCO file.
 
+#### Changed copies for few images
+**Changed copies per image** adds copies of each training image, with a random choice of the changes you allow:
+
+- **Quarter turns** and **Upside down**: only if your objects can appear that way.
+- **Brightness and contrast**: keep it small if colors tell your classes apart.
+
+The copies are made before the training starts and deleted afterwards. With tiles, the tiles are copied. All model types
+already mirror images from left to right by themselves, and some also change colors and size. With more images,
+increase the iterations too. Validation images are never changed.
+
 #### Best model and early stopping
 With few images, a model can get worse again when it trains for too long. With validation images, you can:
 

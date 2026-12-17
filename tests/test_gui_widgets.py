@@ -441,6 +441,31 @@ def test_train_tab_best_model_and_early_stop(temp_dir, monkeypatch):
     assert (started[1].check_period, started[1].patience, started[1].keep_best) == (0, 0, False)
 
 
+def test_train_tab_changed_copies(temp_dir, monkeypatch):
+    from alchemydetect.core.augmentation import AugmentSettings
+    from alchemydetect.gui import train_tab
+
+    tab = train_tab.TrainTab()
+    started, warnings = [], []
+    monkeypatch.setattr(train_tab.QMessageBox, "warning", lambda parent, title, text: warnings.append(text))
+    monkeypatch.setattr(tab._train_process, "start", lambda *args: started.append(args[0]))
+    tab._train_images_edit.setText(temp_dir)
+    tab._train_json_edit.setText(_split_dataset(temp_dir))
+    tab._output_dir_edit.setText(os.path.join(temp_dir, "out"))
+    tab._on_start()
+    tab._poll_timer.stop()
+    assert started.pop().augment is None and not tab._turns_check.isEnabled()
+
+    tab._copies_spin.setValue(3)
+    tab._on_start()
+    assert "Choose what to change" in warnings[0] and not started
+    tab._turns_check.setChecked(True)
+    tab._light_spin.setValue(20)
+    tab._on_start()
+    tab._poll_timer.stop()
+    assert started[0].augment == AugmentSettings(copies=3, quarter_turns=True, light=0.2)
+
+
 def test_train_tab_model_defaults_and_checks(temp_dir, monkeypatch):
     from alchemydetect.core.backends import rfdetr_backend
     from alchemydetect.gui import train_tab

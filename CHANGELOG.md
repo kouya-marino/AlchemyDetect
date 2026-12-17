@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Changed copies** in the Train tab: adds copies of the training images with quarter turns, upside
+  down, or with other brightness and contrast. This helps with few images. It works for every
+  model type, with boxes and masks, and on tiles. Validation images are never changed.
 - **Keep the best model** in the Train tab: the model is scored on the validation images during
   training, and the best one is kept instead of the last. **Stop early** ends the training when
   the scores stop improving. Both work for every model type, also with tiles.
@@ -12,6 +15,9 @@ All notable changes to this project will be documented in this file.
   photos whose labels were made without applying the rotation tag of the camera give a clear
   message. For photos that are tagged as upside down or mirrored, it asks whether the labels fit:
   the size can't show it, and the model would silently learn from misplaced boxes.
+
+### Fixed
+- Ignore regions with RLE masks, as in the original COCO files, stopped the training on tiles.
 
 ### Changed
 - Detectron2 trainings no longer save the model five times along the way, which took up to 2 GB.
