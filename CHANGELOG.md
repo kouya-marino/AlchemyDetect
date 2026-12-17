@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
 ### Added
 - NG / OK verdict per image in the Inference and Deploy tabs, with the detections that caused it
   and totals for a folder. The NG classes and the suggested threshold come with the model, and
