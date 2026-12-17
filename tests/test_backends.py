@@ -273,7 +273,9 @@ def test_nanodet_weights_files_may_name_the_lightning_class(tmp_path, monkeypatc
     import torch
 
     name = "pytorch_lightning.callbacks.model_checkpoint"
-    monkeypatch.setitem(sys.modules, name, types.SimpleNamespace(ModelCheckpoint=ModelCheckpoint))
+    for part in ("pytorch_lightning", "pytorch_lightning.callbacks", name):  # works without the package
+        monkeypatch.setitem(sys.modules, part, types.ModuleType(part))
+    sys.modules[name].ModelCheckpoint = ModelCheckpoint
     monkeypatch.setattr(ModelCheckpoint, "__module__", name)
     torch.save({"state_dict": {"a": torch.ones(2)}, "callbacks": {ModelCheckpoint: 1}}, tmp_path / "ok.ckpt")
     loaded = torch.load(tmp_path / "ok.ckpt", weights_only=False, pickle_module=nanodet_backend._TensorsOnly)
