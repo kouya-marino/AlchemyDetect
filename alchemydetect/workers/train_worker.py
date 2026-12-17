@@ -62,6 +62,7 @@ def _train_process_entry(job, metric_queue, stop_event):
 def run_training(job, reporter):
     """Prepare the data, train with the backend of the model, and validate."""
     # Import heavy deps only in the child process
+    from alchemydetect.core.augmentation import add_changed_copies
     from alchemydetect.core.backends import get_backend
     from alchemydetect.core.dataset_utils import get_class_names
     from alchemydetect.core.device import describe_device, resolve_device
@@ -90,6 +91,20 @@ def run_training(job, reporter):
             sys.exit(0)
         job = replace(job, train_json=tiles_json)
 
+    shutil.rmtree(job.work_dir, ignore_errors=True)
+    if job.augment:
+        copies_json = add_changed_copies(
+            job.train_json,
+            job.train_images,
+            job.work_dir / "copies",
+            job.augment,
+            log_fn=reporter.log,
+            should_stop=reporter.stop_requested,
+        )
+        if copies_json is None:
+            sys.exit(0)
+        job = replace(job, train_json=copies_json)
+
     # Names must be ordered by category id to match the class indices (see get_class_names).
     class_names = get_class_names(job.train_json)
     with open(os.path.join(job.output_dir, "class_names.json"), "w") as f:
@@ -100,7 +115,6 @@ def run_training(job, reporter):
 
     backend = get_backend(backend)
     checks = ModelChecks(job, reporter, backend)
-    shutil.rmtree(job.work_dir, ignore_errors=True)
     try:
         backend.train(job, reporter, checks)
     except EarlyStop:

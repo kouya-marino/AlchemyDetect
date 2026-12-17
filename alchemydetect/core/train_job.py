@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+from .augmentation import AugmentSettings
 from .device import AUTO
 from .tiling import TileSettings
 
@@ -25,6 +26,7 @@ class TrainJob:
     batch_size: int = 2
     image_size: int = 800
     tiling: Optional[TileSettings] = None
+    augment: Optional[AugmentSettings] = None
     device: str = AUTO
     ng_classes: Optional[list] = None
     check_period: int = 0  # iterations between checks on the validation images, 0 for none

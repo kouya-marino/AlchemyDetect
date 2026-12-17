@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from alchemydetect.core.augmentation import AugmentSettings
 from alchemydetect.core.backends import get_backend
 from alchemydetect.core.class_rules import class_groups, count_labels, default_rules, ng_class_names
 from alchemydetect.core.dataset_filter import count_objects_without_mask
@@ -184,6 +185,34 @@ class TrainTab(QWidget):
         row7.addWidget(self._whole_image_check)
         row7.addStretch(1)
         dg_layout.addLayout(row7)
+        copies_row = QHBoxLayout()
+        copies_row.addWidget(QLabel("Changed copies per image:"))
+        self._copies_spin = QSpinBox()
+        self._copies_spin.setRange(0, 20)
+        self._copies_spin.setSpecialValueText("None")
+        self._copies_spin.setToolTip(
+            "Adds changed copies of the training images, which helps with few images.\n"
+            "Validation images are never changed. More images need more iterations."
+        )
+        copies_row.addWidget(self._copies_spin)
+        self._turns_check = QCheckBox("Quarter turns")
+        self._turns_check.setToolTip("Only if objects can appear in any direction")
+        copies_row.addWidget(self._turns_check)
+        self._upside_down_check = QCheckBox("Upside down")
+        copies_row.addWidget(self._upside_down_check)
+        copies_row.addWidget(QLabel("Brightness and contrast:"))
+        self._light_spin = QSpinBox()
+        self._light_spin.setRange(0, 60)
+        self._light_spin.setPrefix("± ")
+        self._light_spin.setSuffix(" %")
+        self._light_spin.setToolTip("Keep it small if colors tell the classes apart")
+        copies_row.addWidget(self._light_spin)
+        copies_row.addStretch(1)
+        dg_layout.addLayout(copies_row)
+        for widget in (self._turns_check, self._upside_down_check, self._light_spin):
+            widget.setEnabled(False)
+            self._copies_spin.valueChanged.connect(lambda copies, widget=widget: widget.setEnabled(copies > 0))
+
         tile_widgets = [self._tile_size_spin, self._tile_overlap_spin, self._whole_image_check]
         for widget in tile_widgets:
             widget.setEnabled(False)
@@ -463,6 +492,17 @@ class TrainTab(QWidget):
         val_images = self._val_images_edit.text().strip() or None
         val_json = self._val_json_edit.text().strip() or None
         split = self._split_check.isChecked()
+        augment = AugmentSettings(
+            copies=self._copies_spin.value(),
+            quarter_turns=self._turns_check.isChecked(),
+            upside_down=self._upside_down_check.isChecked(),
+            light=self._light_spin.value() / 100,
+        )
+        if augment.copies and not augment.changes_something():
+            QMessageBox.warning(
+                self, "Changed Copies", "Choose what to change: quarter turns, upside down, or brightness and contrast."
+            )
+            return
         if self._checks_wanted() and not (split or val_json):
             QMessageBox.warning(
                 self,
@@ -549,6 +589,10 @@ class TrainTab(QWidget):
             self._log_viewer.append_log(
                 f"  Check every {self._check_period_spin.value()} iterations: {', '.join(goals)}"
             )
+        if augment.copies:
+            changes = ["quarter turns"] * augment.quarter_turns + ["upside down"] * augment.upside_down
+            changes += [f"brightness and contrast up to {augment.light:.0%}"] * (augment.light > 0)
+            self._log_viewer.append_log(f"  Changed copies per image: {augment.copies} ({', '.join(changes)})")
         tiling = None
         if self._tiles_check.isChecked():
             tiling = TileSettings(
@@ -575,6 +619,7 @@ class TrainTab(QWidget):
             batch_size=batch,
             image_size=image_size,
             tiling=tiling,
+            augment=augment if augment.copies else None,
             device=self._device_combo.currentData(),
             ng_classes=ng_classes,
             check_period=self._check_period_spin.value() if self._checks_wanted() else 0,
