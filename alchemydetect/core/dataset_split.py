@@ -131,6 +131,9 @@ def prepare_training_data(
     if unknown:
         raise ValueError(f"Excluded images not found in the dataset: {', '.join(sorted(unknown))}")
 
+    if "val" in originals and _class_ids(originals["train"]) != _class_ids(originals["val"]):
+        raise ValueError("The training and validation files must have the same classes with the same ids")
+
     prepared, notes = {}, []
     for name, coco in originals.items():
         coco = exclude_images(coco, set(exclude) & _image_names(coco))
@@ -163,6 +166,10 @@ def prepare_training_data(
 def _load(json_path):
     with open(json_path, "r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def _class_ids(coco):
+    return {cat["id"]: cat["name"] for cat in coco["categories"]}
 
 
 def _image_names(coco):

@@ -1,9 +1,14 @@
 """Custom Detectron2 trainer with metric emission for the GUI."""
 
+import json
 import logging
 import sys
 
+from detectron2.data import MetadataCatalog
 from detectron2.engine import DefaultTrainer, HookBase
+from detectron2.evaluation import DatasetEvaluator
+
+from .validation_scores import format_scores, save_validation, score_predictions
 
 
 class MetricEmitterHook(HookBase):
@@ -53,6 +58,48 @@ class QueueLogHandler(logging.Handler):
             pass
 
 
+class ValidationEvaluator(DatasetEvaluator):
+    """Scores the validation set, logs the result and saves it to the output directory."""
+
+    def __init__(self, dataset_name, output_dir):
+        self._output_dir = output_dir
+        with open(MetadataCatalog.get(dataset_name).json_file, "r", encoding="utf-8") as f:
+            self._ground_truth = json.load(f)
+        # Detectron2 numbers the classes by ascending category id.
+        self._category_ids = sorted(cat["id"] for cat in self._ground_truth["categories"])
+        self.reset()
+
+    def reset(self):
+        self._predictions = []
+
+    def process(self, inputs, outputs):
+        for image, output in zip(inputs, outputs):
+            instances = output["instances"].to("cpu")
+            boxes = instances.pred_boxes.tensor.tolist()
+            for (x1, y1, x2, y2), score, cls in zip(boxes, instances.scores.tolist(), instances.pred_classes.tolist()):
+                self._predictions.append(
+                    {
+                        "image_id": image["image_id"],
+                        "category_id": self._category_ids[cls],
+                        "bbox": [x1, y1, x2 - x1, y2 - y1],
+                        "score": score,
+                    }
+                )
+
+    def evaluate(self):
+        report = score_predictions(self._ground_truth, self._predictions)
+        save_validation(self._output_dir, self._ground_truth, self._predictions, report)
+        logger = logging.getLogger("alchemydetect.validation")
+        for line in format_scores(report):
+            logger.info(line)
+        total = report["total"]
+        return {"bbox": {"AP": _score(total["ap"]), "AP50": _score(total["ap50"])}}
+
+
+def _score(value):
+    return float("nan") if value is None else value * 100
+
+
 class AlchemyTrainer(DefaultTrainer):
     """Detectron2 trainer that emits metrics to a queue for GUI consumption."""
 
@@ -60,6 +107,10 @@ class AlchemyTrainer(DefaultTrainer):
         self._metric_queue = metric_queue
         self._stop_event = stop_event
         super().__init__(cfg)
+
+    @classmethod
+    def build_evaluator(cls, cfg, dataset_name):
+        return ValidationEvaluator(dataset_name, cfg.OUTPUT_DIR)
 
     def build_hooks(self):
         hooks = super().build_hooks()

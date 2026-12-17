@@ -186,6 +186,22 @@ def test_train_tab_refuses_mask_model_without_masks(temp_dir, monkeypatch):
     assert started[0][0].DATALOADER.FILTER_EMPTY_ANNOTATIONS is False
 
 
+def test_train_tab_needs_complete_validation_input(temp_dir, monkeypatch):
+    from alchemydetect.gui import train_tab
+
+    tab = train_tab.TrainTab()
+    warnings = []
+    monkeypatch.setattr(train_tab.QMessageBox, "warning", lambda parent, title, text: warnings.append(text))
+    monkeypatch.setattr(tab._train_process, "start", lambda *args: warnings.append("started"))
+    json_path = _split_dataset(temp_dir)
+    tab._train_images_edit.setText(temp_dir)
+    tab._train_json_edit.setText(json_path)
+    tab._output_dir_edit.setText(os.path.join(temp_dir, "out"))
+    tab._val_json_edit.setText(json_path)
+    tab._on_start()
+    assert warnings == ["Validation needs both Val Images and Val JSON."]
+
+
 def test_export_tab():
     from alchemydetect.core.exporter import is_onnxruntime_available
     from alchemydetect.gui.export_tab import ExportTab

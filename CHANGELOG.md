@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Validation scores after training: objects found, missed and falsely detected, precision,
+  recall and average precision per class, and the number of images with missed objects or
+  false alarms. A validation set had no effect before.
 - Clean images are used for training: images marked as clean in AlchemyAnnotate, and
   optionally all images without annotations. They were always dropped before.
 - Images marked as to do or draft in AlchemyAnnotate are left out of training and validation.
@@ -20,6 +23,8 @@ All notable changes to this project will be documented in this file.
   `requirements.txt`. The newest release broke the Detectron2 import.
 
 ### Fixed
+- Detectron2's messages appeared twice in the training log.
+- Filling in only one of the two validation fields was silently ignored.
 - Mask R-CNN failed after training had started if annotations had no masks. The Train tab
   now explains this before starting.
 - The dataset summary logged when training starts is no longer wiped from the Train

@@ -57,6 +57,19 @@ AlchemyDetect uses **COCO JSON** format for training datasets. You need:
 - **Exclude List** is a text file with one image file name per line. Those images are left out of
   training and validation. Lines starting with `#` are comments.
 
+#### Validation scores
+With validation images, the model is scored when training completes. The log shows per class:
+
+- **Found, Missed, False**: labelled objects that were detected, labelled objects that were not, and
+  detections without a matching object. Detections count from a score of 0.5, and must overlap
+  the labelled box by at least half (IoU 0.5).
+- **Precision**: how many detections are right. **Recall**: how many objects are found.
+- **AP50, AP**: average precision over all score thresholds, for comparing models.
+
+It also counts images with objects where nothing was detected, and images without objects where
+something was. The output directory gets `validation_scores.json`, and `validation_predictions.json`
+with all detections, including low scores, as a COCO file.
+
 #### Images without objects
 Clean images teach the model what "nothing to find" looks like. Which images are used:
 
