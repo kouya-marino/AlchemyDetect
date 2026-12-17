@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-17
+
 ### Added
 - **Changed copies** in the Train tab: adds copies of the training images with quarter turns, upside
   down, or with other brightness and contrast. This helps with few images. It works for every
