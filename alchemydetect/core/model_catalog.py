@@ -11,6 +11,15 @@ MODEL_ZOO = {
         "config": "COCO-Detection/faster_rcnn_R_101_FPN_3x.yaml",
         "task": "detection",
     },
+    "Faster R-CNN (X101-FPN)": {
+        "config": "COCO-Detection/faster_rcnn_X_101_32x8d_FPN_3x.yaml",
+        "task": "detection",
+    },
+    # Detectron2 only has this one with masks; build_cfg switches them off for detection.
+    "Cascade R-CNN (R50-FPN)": {
+        "config": "Misc/cascade_mask_rcnn_R_50_FPN_3x.yaml",
+        "task": "detection",
+    },
     "RetinaNet (R50-FPN)": {
         "config": "COCO-Detection/retinanet_R_50_FPN_3x.yaml",
         "task": "detection",
@@ -26,6 +35,14 @@ MODEL_ZOO = {
     },
     "Mask R-CNN (R101-FPN)": {
         "config": "COCO-InstanceSegmentation/mask_rcnn_R_101_FPN_3x.yaml",
+        "task": "instance_segmentation",
+    },
+    "Mask R-CNN (X101-FPN)": {
+        "config": "COCO-InstanceSegmentation/mask_rcnn_X_101_32x8d_FPN_3x.yaml",
+        "task": "instance_segmentation",
+    },
+    "Cascade Mask R-CNN (R50-FPN)": {
+        "config": "Misc/cascade_mask_rcnn_R_50_FPN_3x.yaml",
         "task": "instance_segmentation",
     },
 }

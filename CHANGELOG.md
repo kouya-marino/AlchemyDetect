@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- New models: Cascade R-CNN and Cascade Mask R-CNN (R50-FPN), and Faster R-CNN and
+  Mask R-CNN with the larger X101-FPN backbone.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added
