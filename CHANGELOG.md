@@ -4,11 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-17
+
 ### Added
 - NanoDet-Plus models for small devices, in four versions, for boxes. No extra install is needed:
   the model code is included, under its own Apache-2.0 license (`third_party/nanodet`).
 - YOLOv9 models in four sizes and YOLOX models in six sizes, for boxes. An optional install with
   `pip install "alchemydetect[libreyolo]"`, with permissive licenses (MIT and Apache-2.0).
+
+## [0.8.0] - 2026-12-17
+
+### Added
 - YOLO26 models, an optional install with `pip install "alchemydetect[yolo26]"`: five sizes for
   boxes and five for masks. Ultralytics is licensed under AGPL-3.0, and the Train tab shows this.
   Its usage statistics, automatic installs and tracking integrations are switched off.
