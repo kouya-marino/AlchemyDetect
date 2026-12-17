@@ -35,7 +35,8 @@ RF-DETR squeezes every image to a square of the image size. Use tiles for small 
 These models can't be exported yet.
 
 Cascade models refine their boxes in several steps, which gives more exact boxes. X101 is the largest
-backbone: more accurate on COCO, but slower, and with 8 GB of GPU memory you may need a batch size of 1.
+backbone: more accurate on COCO, but slower. It needs nearly 7 GB of GPU memory for a batch size of 2, and 4.5 GB
+for 1, at the default image size.
 
 ## Quick Start
 

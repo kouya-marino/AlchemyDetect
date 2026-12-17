@@ -60,7 +60,11 @@ def train(job, reporter):
     epochs = math.ceil(job.max_iter * job.batch_size / num_images) + 1
     reporter.log("Downloading pretrained weights if needed...")
     reporter.status("downloading")
-    model = getattr(rfdetr, get_entry(job.model_name)["variant"])(num_classes=len(class_names), device=job.device)
+    model = getattr(rfdetr, get_entry(job.model_name)["variant"])(
+        num_classes=len(class_names),
+        device=job.device,
+        fused_optimizer=False,  # fails with the mask models on PyTorch 2.4 with a GPU
+    )
 
     original = rfdetr.training.build_trainer
     callback = _make_callback(reporter)
