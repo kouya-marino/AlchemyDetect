@@ -124,7 +124,8 @@ def test_train_tab_split_and_exclude(temp_dir, monkeypatch):
     tab._on_start()
     tab._poll_timer.stop()
 
-    cfg, (train, val), tiling, device = started[0]
+    cfg, (train, val), tiling, device, ng_classes = started[0]
+    assert ng_classes is None
     assert device == "auto"
     assert tiling is None
     names = []
@@ -225,7 +226,8 @@ def test_train_tab_passes_tile_settings(temp_dir, monkeypatch):
 
 
 def test_save_model_keeps_tile_settings(temp_dir, monkeypatch):
-    from alchemydetect.core.tiling import TileSettings, read_tiling, write_model_info
+    from alchemydetect.core.model_info import read_tiling, write_model_info
+    from alchemydetect.core.tiling import TileSettings
     from alchemydetect.gui import dialogs
 
     source, target = os.path.join(temp_dir, "run"), os.path.join(temp_dir, "saved")
@@ -238,6 +240,58 @@ def test_save_model_keeps_tile_settings(temp_dir, monkeypatch):
     dialogs.save_model_dialog(None, source)
     assert read_tiling(target) == TileSettings(size=640)
     assert "640" in dialogs.describe_tiling(os.path.join(target, "model_final.pth"))
+
+
+def test_class_dialog():
+    from PyQt6.QtCore import Qt
+
+    from alchemydetect.core.class_rules import ClassRule
+    from alchemydetect.gui.class_dialog import NG, TRAIN_AS, ClassDialog
+
+    rules = {"cat": ClassRule("cat"), "dog": ClassRule("dog", True), "bird": ClassRule("bird")}
+    dialog = ClassDialog(rules, {"cat": "pet", "dog": "pet", "bird": "bird"}, {"cat": 3})
+    assert dialog.rules() == rules
+    dialog._groups_btn.click()
+    dialog._table.item(0, NG).setCheckState(Qt.CheckState.Checked)
+    dialog._table.item(2, TRAIN_AS).setText("  ")
+    assert dialog.rules() == {"cat": ClassRule("pet", True), "dog": ClassRule("pet", True), "bird": ClassRule("")}
+    dialog.accept()
+    assert dialog.result() == 1
+
+
+def test_train_tab_class_rules(temp_dir, monkeypatch):
+    from alchemydetect.core.class_rules import ClassRule
+    from alchemydetect.gui import train_tab
+
+    tab = train_tab.TrainTab()
+    started = []
+    monkeypatch.setattr(tab._train_process, "start", lambda *args: started.append(args))
+    tab._train_images_edit.setText(temp_dir)
+    tab._train_json_edit.setText(_split_dataset(temp_dir))
+    tab._output_dir_edit.setText(os.path.join(temp_dir, "out"))
+
+    class Dialog:
+        def __init__(self, rules, groups, counts, parent):
+            assert rules == {"cat": ClassRule("cat")} and counts == {"cat": 10}
+
+        def exec(self):
+            return True
+
+        def rules(self):
+            return {"cat": ClassRule("animal", True)}
+
+    monkeypatch.setattr(train_tab, "ClassDialog", Dialog)
+    tab._on_classes()
+    assert "NG: animal" in tab._classes_label.text()
+    tab._on_start()
+    tab._poll_timer.stop()
+    dataset_info, ng_classes = started[0][1], started[0][4]
+    assert ng_classes == ["animal"]
+    with open(dataset_info[0]["json_path"]) as f:
+        assert json.load(f)["categories"] == [{"id": 1, "name": "animal"}]
+
+    tab._train_json_edit.setText("other.json")  # rules belong to one annotation file
+    assert tab._class_rules is None
 
 
 def test_export_tab():

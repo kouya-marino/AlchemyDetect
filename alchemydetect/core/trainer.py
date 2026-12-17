@@ -10,7 +10,8 @@ from detectron2.engine import DefaultTrainer, HookBase
 from detectron2.evaluation import DatasetEvaluator
 
 from .inferencer import make_detector
-from .tiling import detect_on_tiles, read_tiling
+from .model_info import read_model_info, read_tiling, update_model_info
+from .tiling import detect_on_tiles
 from .validation_scores import format_scores, save_validation, score_predictions
 
 
@@ -90,7 +91,10 @@ class ValidationEvaluator(DatasetEvaluator):
                 )
 
     def evaluate(self):
-        report = score_predictions(self._ground_truth, self._predictions)
+        ng_classes = read_model_info(self._output_dir).get("ng_classes")
+        report = score_predictions(self._ground_truth, self._predictions, ng_classes=ng_classes)
+        if report["verdict"]:
+            update_model_info(self._output_dir, suggested_threshold=report["verdict"]["suggested_threshold"])
         save_validation(self._output_dir, self._ground_truth, self._predictions, report)
         logger = logging.getLogger("alchemydetect.validation")
         for line in format_scores(report):

@@ -186,3 +186,17 @@ def test_prepare_rejects_different_validation_classes(temp_dir):
     train, val = _write(temp_dir, "train.json", _coco([[1]])), _write(temp_dir, "val.json", val)
     with pytest.raises(ValueError, match="same classes"):
         prepare_training_data(train, temp_dir, val)
+
+
+def test_prepare_applies_class_rules_after_choosing_images(temp_dir):
+    from alchemydetect.core.class_rules import ClassRule
+
+    source = _write(temp_dir, "all.json", _coco([[1], [2], [3], []]))
+    rules = {"class_1": ClassRule("a"), "class_2": ClassRule("a"), "class_3": ClassRule("")}
+    train, _, _ = prepare_training_data(source, os.path.join(temp_dir, "out"), class_rules=rules)
+    with open(train) as f:
+        coco = json.load(f)
+    assert coco["categories"] == [{"id": 1, "name": "a"}]
+    # Image 3 was annotated, so it stays as an image without objects. Image 4 was never annotated.
+    assert [i["id"] for i in coco["images"]] == [1, 2, 3]
+    assert [(a["image_id"], a["category_id"]) for a in coco["annotations"]] == [(1, 1), (2, 1)]

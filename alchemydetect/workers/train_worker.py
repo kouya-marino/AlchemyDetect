@@ -14,7 +14,9 @@ from alchemydetect.core.device import AUTO
 from alchemydetect.workers.spawn_process import SpawnProcess
 
 
-def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, device_choice, metric_queue, stop_event):
+def _train_process_entry(
+    cfg_yaml, output_dir, dataset_info, tiling, device_choice, ng_classes, metric_queue, stop_event
+):
     """Entry point for the training child process.
 
     Args:
@@ -23,6 +25,7 @@ def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, device_choi
         dataset_info: Dict with dataset registration info (names, paths, json paths).
         tiling: TileSettings to train on tiles, or None.
         device_choice: "auto", "cuda" or "cpu".
+        ng_classes: Names of the classes that make an image NG, or None.
         metric_queue: multiprocessing.Queue for sending metrics/logs to parent.
         stop_event: multiprocessing.Event for receiving stop signal from parent.
     """
@@ -32,7 +35,8 @@ def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, device_choi
 
         from alchemydetect.core.dataset_utils import get_class_names, register_coco_dataset
         from alchemydetect.core.device import describe_device, resolve_device
-        from alchemydetect.core.tiling import cut_dataset, write_model_info
+        from alchemydetect.core.model_info import write_model_info
+        from alchemydetect.core.tiling import cut_dataset
         from alchemydetect.core.trainer import AlchemyTrainer, QueueLogHandler
 
         # Set up logging to redirect to the queue
@@ -88,7 +92,7 @@ def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, device_choi
         with open(os.path.join(output_dir, "config.yaml"), "w") as f:
             f.write(cfg.dump())
 
-        write_model_info(output_dir, tiling)
+        write_model_info(output_dir, tiling, ng_classes)
 
         # Save class mapping for inference. Names must be ordered by category id
         # to match Detectron2's contiguous class id mapping (see get_class_names).
@@ -137,7 +141,7 @@ def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, device_choi
 class TrainProcess(SpawnProcess):
     """Manages a child process that runs Detectron2 training."""
 
-    def start(self, cfg, dataset_info, tiling=None, device=AUTO):
+    def start(self, cfg, dataset_info, tiling=None, device=AUTO, ng_classes=None):
         """Start training in a child process.
 
         Args:
@@ -146,5 +150,6 @@ class TrainProcess(SpawnProcess):
                 The first one is the training set.
             tiling: Optional TileSettings to cut the training images into tiles.
             device: "auto", "cuda" or "cpu".
+            ng_classes: Optional names of the classes that make an image NG.
         """
-        self._spawn(_train_process_entry, (cfg.dump(), cfg.OUTPUT_DIR, dataset_info, tiling, device))
+        self._spawn(_train_process_entry, (cfg.dump(), cfg.OUTPUT_DIR, dataset_info, tiling, device, ng_classes))

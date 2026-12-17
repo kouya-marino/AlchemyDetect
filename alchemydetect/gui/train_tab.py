@@ -20,12 +20,14 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from alchemydetect.core.class_rules import class_groups, count_labels, default_rules, ng_class_names
 from alchemydetect.core.dataset_filter import count_objects_without_mask
 from alchemydetect.core.dataset_split import parse_exclude_list, prepare_training_data
 from alchemydetect.core.model_catalog import get_model_names, get_task
 from alchemydetect.core.tiling import TileSettings
 from alchemydetect.workers.train_worker import TrainProcess
 
+from .class_dialog import ClassDialog
 from .device_combo import DeviceCombo
 from .dialogs import browse_directory, browse_file, save_model_dialog
 from .log_viewer import LogViewer
@@ -92,6 +94,19 @@ class TrainTab(QWidget):
         btn_val_json.clicked.connect(lambda: self._browse_to(self._val_json_edit, directory=False))
         row4.addWidget(btn_val_json)
         dg_layout.addLayout(row4)
+
+        # Classes to train, and which of them are NG (optional)
+        class_row = QHBoxLayout()
+        self._classes_btn = QPushButton("Classes...")
+        self._classes_btn.setToolTip("Join or skip classes, and choose which ones make an image NG")
+        self._classes_btn.clicked.connect(self._on_classes)
+        class_row.addWidget(self._classes_btn)
+        self._classes_label = QLabel("")
+        class_row.addWidget(self._classes_label, stretch=1)
+        dg_layout.addLayout(class_row)
+        self._class_rules = None  # None: train as labelled, no verdict
+        self._train_json_edit.textChanged.connect(lambda: self._set_class_rules(None))
+        self._set_class_rules(None)
 
         # Split and exclude list (optional)
         row5 = QHBoxLayout()
@@ -295,6 +310,28 @@ class TrainTab(QWidget):
         self._poll_timer.setInterval(150)
         self._poll_timer.timeout.connect(self._poll_training)
 
+    def _set_class_rules(self, rules):
+        self._class_rules = rules
+        if rules is None:
+            self._classes_label.setText("All classes as labelled, no NG / OK verdict")
+            return
+        trained = list(dict.fromkeys(rule.train_as for rule in rules.values() if rule.train_as))
+        ng_classes = ng_class_names(rules)
+        verdict = f"NG: {', '.join(ng_classes)}" if ng_classes else "no NG / OK verdict"
+        self._classes_label.setText(f"Training {len(trained)} classes: {', '.join(trained)} | {verdict}")
+
+    def _on_classes(self):
+        path = self._train_json_edit.text().strip()
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                coco = json.load(f)
+            dialog = ClassDialog(self._class_rules or default_rules(coco), class_groups(coco), count_labels(coco), self)
+        except (OSError, ValueError, KeyError, TypeError):
+            QMessageBox.warning(self, "Classes", "Choose a valid COCO file under Train JSON first.")
+            return
+        if dialog.exec():
+            self._set_class_rules(dialog.rules())
+
     def _update_split_controls(self, split):
         """Use either the split settings or the separate validation files."""
         for widget in self._split_widgets:
@@ -368,6 +405,7 @@ class TrainTab(QWidget):
                 seed=self._seed_spin.value(),
                 exclude=exclude,
                 use_unannotated=self._unannotated_check.isChecked(),
+                class_rules=self._class_rules,
             )
         except (OSError, ValueError) as e:
             QMessageBox.critical(self, "Dataset Error", str(e))
@@ -399,6 +437,9 @@ class TrainTab(QWidget):
         self._log_viewer.append_log(f"  Images: {summary['num_images']}")
         self._log_viewer.append_log(f"  Annotations: {summary['num_annotations']}")
         self._log_viewer.append_log(f"  Classes ({summary['num_classes']}): {classes_str}")
+        ng_classes = ng_class_names(self._class_rules) if self._class_rules else None
+        if ng_classes:
+            self._log_viewer.append_log(f"  NG classes: {', '.join(ng_classes)}")
         if exclude:
             self._log_viewer.append_log(f"  Excluded by list: {len(exclude)}")
         for note in notes:
@@ -458,7 +499,7 @@ class TrainTab(QWidget):
             )
 
         try:
-            self._train_process.start(cfg, dataset_info, tiling, self._device_combo.currentData())
+            self._train_process.start(cfg, dataset_info, tiling, self._device_combo.currentData(), ng_classes)
         except Exception as e:
             QMessageBox.critical(self, "Training Error", str(e))
             return

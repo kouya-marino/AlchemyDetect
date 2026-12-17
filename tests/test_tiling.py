@@ -15,9 +15,7 @@ from alchemydetect.core.tiling import (
     cut_dataset,
     detect_on_tiles,
     merge_detections,
-    read_tiling,
     tile_windows,
-    write_model_info,
 )
 
 
@@ -197,11 +195,3 @@ def test_detect_on_tiles_returns_whole_image_coordinates(with_masks, box):
 def test_detect_on_tiles_without_detections():
     image = np.zeros((200, 300, 3), dtype=np.uint8)
     assert len(detect_on_tiles(_detect_bright(True), image, TileSettings(size=150))) == 0
-
-
-def test_model_info_round_trip(temp_dir):
-    assert read_tiling(temp_dir) is None  # models trained before tiles existed
-    write_model_info(temp_dir, TileSettings(size=1024, overlap=0.1, whole_image=False))
-    assert read_tiling(temp_dir) == TileSettings(size=1024, overlap=0.1, whole_image=False)
-    write_model_info(temp_dir)
-    assert read_tiling(temp_dir) is None

@@ -14,6 +14,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import NamedTuple, Optional
 
+from alchemydetect.core.class_rules import apply_rules
 from alchemydetect.core.dataset_filter import is_object, keep_images, select_usable_images
 
 
@@ -99,7 +100,15 @@ def split_coco(coco, val_ids):
 
 
 def prepare_training_data(
-    train_json, output_dir, val_json=None, num_folds=0, fold=0, seed=0, exclude=(), use_unannotated=False
+    train_json,
+    output_dir,
+    val_json=None,
+    num_folds=0,
+    fold=0,
+    seed=0,
+    exclude=(),
+    use_unannotated=False,
+    class_rules=None,
 ):
     """Choose the images to use, apply the optional split, and write the result to ``output_dir``.
 
@@ -114,6 +123,8 @@ def prepare_training_data(
         seed: Seed for the split. The same seed gives the same folds.
         exclude: Image file names to leave out of training and validation.
         use_unannotated: Use images without annotations as clean images (see ``select_usable_images``).
+        class_rules: Optional {class name: ClassRule} to train other classes than the labelled ones.
+            An image that only has objects of left out classes is used without objects.
 
     Returns:
         PreparedData. Its ``val_json`` is None without validation data.
@@ -142,6 +153,12 @@ def prepare_training_data(
         notes += [label + reason for reason in reasons]
         if not prepared[name]["images"]:
             raise ValueError(f"No {'validation' if name == 'val' else 'training'} images are left to use")
+    changed = set()
+    if class_rules:
+        for name, coco in prepared.items():
+            prepared[name] = apply_rules(coco, class_rules)
+            if prepared[name] is not coco:
+                changed.add(name)
     if num_folds:
         val_ids = make_folds(prepared["train"], num_folds, seed)[fold]
         prepared["train"], prepared["val"] = split_coco(prepared["train"], val_ids)
@@ -149,7 +166,7 @@ def prepare_training_data(
     sources = {"train": train_json, "val": val_json}
     paths = {"train": None, "val": None}
     for name, coco in prepared.items():
-        if name in originals and len(coco["images"]) == len(originals[name]["images"]):
+        if name in originals and name not in changed and len(coco["images"]) == len(originals[name]["images"]):
             paths[name] = sources[name]
             continue
         path = Path(output_dir) / f"{name}_prepared.json"

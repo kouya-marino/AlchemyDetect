@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .device import AUTO, resolve_device
-from .tiling import MODEL_INFO_FILENAME
+from .model_info import MODEL_INFO_FILENAME
 
 # Bake a low score threshold into the exported model so the deployment runtime
 # can apply the user's threshold freely; a high baked threshold would otherwise
