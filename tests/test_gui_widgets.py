@@ -164,6 +164,28 @@ def test_train_tab_fold_follows_number_of_folds():
     assert tab._fold_spin.value() == 3
 
 
+def test_train_tab_refuses_mask_model_without_masks(temp_dir, monkeypatch):
+    from alchemydetect.gui import train_tab
+
+    tab = train_tab.TrainTab()
+    errors, started = [], []
+    monkeypatch.setattr(train_tab.QMessageBox, "critical", lambda parent, title, text: errors.append(text))
+    monkeypatch.setattr(tab._train_process, "start", lambda *args: started.append(args))
+    tab._train_images_edit.setText(temp_dir)
+    tab._train_json_edit.setText(_split_dataset(temp_dir))
+    tab._output_dir_edit.setText(os.path.join(temp_dir, "out"))
+
+    tab._model_combo.setCurrentText("Mask R-CNN (R50-FPN)")
+    tab._on_start()
+    assert not started and "10 training annotations have none" in errors[0]
+
+    tab._model_combo.setCurrentText("Faster R-CNN (R50-FPN)")
+    tab._on_start()
+    tab._poll_timer.stop()
+    assert len(started) == 1 and len(errors) == 1
+    assert started[0][0].DATALOADER.FILTER_EMPTY_ANNOTATIONS is False
+
+
 def test_export_tab():
     from alchemydetect.core.exporter import is_onnxruntime_available
     from alchemydetect.gui.export_tab import ExportTab

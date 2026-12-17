@@ -126,3 +126,9 @@ def test_get_dataset_summary_sorted_by_id(temp_dir):
     summary = get_dataset_summary(path)
     assert summary["num_classes"] == 2
     assert summary["class_names"] == ["dog", "cat"]
+
+
+def test_get_dataset_summary_ignores_ignore_regions(temp_dir):
+    region = {"id": 2, "category_id": 1, "bbox": [0, 0, 1, 1], "iscrowd": 1, "alchemyannotate_ignore": True}
+    path = _write_coco(temp_dir, [{"id": 1, "name": "a"}], [{"id": 1, "category_id": 1, "bbox": [0, 0, 1, 1]}, region])
+    assert get_dataset_summary(path)["num_annotations"] == 1

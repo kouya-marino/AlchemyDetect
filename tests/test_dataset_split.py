@@ -95,7 +95,9 @@ def _image_ids(json_path):
 
 def test_prepare_without_options_returns_the_original_files(temp_dir):
     out = os.path.join(temp_dir, "out")
-    assert prepare_training_data("train.json", out, "val.json") == ("train.json", "val.json")
+    train = _write(temp_dir, "train.json", _coco([[1], [2]]))
+    val = _write(temp_dir, "val.json", _coco([[1]]))
+    assert prepare_training_data(train, out, val) == (train, val, [])
     assert not os.path.exists(out)
 
 
@@ -106,7 +108,9 @@ def test_prepare_splits_and_excludes(temp_dir):
     out = os.path.join(temp_dir, "out")
     folds = []
     for fold in range(2):
-        train, val = prepare_training_data(source, out, num_folds=2, fold=fold, exclude={"img_6.jpg"})
+        train, val, _ = prepare_training_data(
+            source, out, num_folds=2, fold=fold, exclude={"img_6.jpg"}, use_unannotated=True
+        )
         assert not _image_ids(train) & _image_ids(val)
         assert _image_ids(train) | _image_ids(val) == {1, 2, 3, 4, 5}
         folds.append(_image_ids(val))
@@ -122,14 +126,14 @@ def test_prepare_excludes_from_separate_validation_file(temp_dir):
         img["file_name"] = f"val_{img['id']}.jpg"
     val = _write(temp_dir, "val.json", val)
     out = os.path.join(temp_dir, "out")
-    new_train, new_val = prepare_training_data(train, out, val, exclude={"img_2.jpg", "val_3.jpg"})
+    new_train, new_val, _ = prepare_training_data(train, out, val, exclude={"img_2.jpg", "val_3.jpg"})
     assert _image_ids(new_train) == {1}
     assert _image_ids(new_val) == {1, 2}
 
 
 def test_prepare_without_validation_data(temp_dir):
     source = _write(temp_dir, "all.json", _coco([[1], [2]]))
-    train, val = prepare_training_data(source, temp_dir, exclude={"img_1.jpg"})
+    train, val, _ = prepare_training_data(source, temp_dir, exclude={"img_1.jpg"})
     assert _image_ids(train) == {2}
     assert val is None
 
@@ -154,3 +158,23 @@ def test_prepare_never_overwrites_its_input(temp_dir):
     with pytest.raises(ValueError, match="output directory"):
         prepare_training_data(source, temp_dir, num_folds=2)
     assert _image_ids(source) == {1, 2}
+
+
+def test_prepare_filters_before_splitting(temp_dir):
+    coco = _coco([[1], [1], [1], [1], [], []])
+    coco["images"][3]["alchemyannotate_status"] = "draft"
+    coco["images"][4]["alchemyannotate_status"] = "clean"
+    source = _write(temp_dir, "all.json", coco)
+    train, val, notes = prepare_training_data(source, os.path.join(temp_dir, "out"), num_folds=2)
+    assert _image_ids(train) | _image_ids(val) == {1, 2, 3, 5}
+    assert len(notes) == 3
+
+
+def test_ignore_regions_do_not_affect_the_folds():
+    coco = _coco([[1]] * 4 + [[]] * 4)
+    for i in (5, 6):
+        coco["annotations"].append(
+            {"id": 90 + i, "image_id": i, "category_id": 2, "iscrowd": 1, "alchemyannotate_ignore": True}
+        )
+    for fold in make_folds(coco, 4):
+        assert len([i for i in fold if i > 4]) == 1

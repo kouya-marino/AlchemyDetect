@@ -1,5 +1,7 @@
 """Training tab: dataset selection, model config, training controls, live metrics."""
 
+import json
+
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QCheckBox,
@@ -18,8 +20,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from alchemydetect.core.dataset_filter import count_objects_without_mask
 from alchemydetect.core.dataset_split import parse_exclude_list, prepare_training_data
-from alchemydetect.core.model_catalog import get_model_names
+from alchemydetect.core.model_catalog import get_model_names, get_task
 from alchemydetect.workers.train_worker import TrainProcess
 
 from .dialogs import browse_directory, browse_file, save_model_dialog
@@ -126,6 +129,14 @@ class TrainTab(QWidget):
         )
         row6.addWidget(btn_exclude)
         dg_layout.addLayout(row6)
+
+        self._unannotated_check = QCheckBox("Images without annotations are clean: use them too")
+        self._unannotated_check.setToolTip(
+            "Teaches the model what an image without objects looks like.\n"
+            "Only switch this on if every image without annotations was checked.\n"
+            "Images marked as clean in AlchemyAnnotate are always used, and unfinished ones never."
+        )
+        dg_layout.addWidget(self._unannotated_check)
 
         self._val_widgets = [self._val_images_edit, btn_val_img, self._val_json_edit, btn_val_json]
         self._split_widgets = [self._folds_spin, self._fold_spin, self._seed_spin]
@@ -291,7 +302,7 @@ class TrainTab(QWidget):
         split = self._split_check.isChecked()
         try:
             exclude = self._read_exclude_list()
-            train_json, val_json = prepare_training_data(
+            train_json, val_json, notes = prepare_training_data(
                 train_json,
                 output_dir,
                 val_json=val_json,
@@ -299,6 +310,7 @@ class TrainTab(QWidget):
                 fold=self._fold_spin.value() - 1,
                 seed=self._seed_spin.value(),
                 exclude=exclude,
+                use_unannotated=self._unannotated_check.isChecked(),
             )
         except (OSError, ValueError) as e:
             QMessageBox.critical(self, "Dataset Error", str(e))
@@ -307,6 +319,17 @@ class TrainTab(QWidget):
             val_images = train_images
 
         model_name = self._model_combo.currentText()
+        if get_task(model_name) == "instance_segmentation":
+            with open(train_json, "r", encoding="utf-8") as f:
+                missing = count_objects_without_mask(json.load(f))
+            if missing:
+                QMessageBox.critical(
+                    self,
+                    "Dataset Error",
+                    f"{model_name} learns from masks, but {missing} training annotations have none.\n"
+                    "Add masks, or choose a model that only needs boxes, such as Faster R-CNN or RetinaNet.",
+                )
+                return
 
         # Clear the previous run first, so this run's summary stays in the log.
         self._log_viewer.clear_logs()
@@ -321,6 +344,8 @@ class TrainTab(QWidget):
         self._log_viewer.append_log(f"  Classes ({summary['num_classes']}): {classes_str}")
         if exclude:
             self._log_viewer.append_log(f"  Excluded by list: {len(exclude)}")
+        for note in notes:
+            self._log_viewer.append_log(f"  {note}")
         if split:
             self._log_viewer.append_log(
                 f"  Validation: {get_dataset_summary(val_json)['num_images']} images, fold {self._fold_spin.value()} "

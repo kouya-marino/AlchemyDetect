@@ -5,13 +5,24 @@ validation image can leak into training. Splits are stratified: classes found in
 the fewest images are placed first, so rare classes are spread across folds as
 evenly as possible. Images without annotations are spread evenly too.
 
-This module only uses the standard library so it stays cheap to import and test.
+This module only needs the standard library so it stays cheap to import and test.
 """
 
 import json
 import random
 from collections import defaultdict
 from pathlib import Path
+from typing import NamedTuple, Optional
+
+from alchemydetect.core.dataset_filter import is_object, keep_images, select_usable_images
+
+
+class PreparedData(NamedTuple):
+    """Annotation files to train with, and lines for the log about what was left out."""
+
+    train_json: str
+    val_json: Optional[str]
+    notes: list
 
 
 def parse_exclude_list(text):
@@ -38,7 +49,7 @@ def exclude_images(coco, names):
             matched |= hits
     if names - matched:
         raise ValueError(f"Excluded images not found in the dataset: {', '.join(sorted(names - matched))}")
-    return _subset(coco, {img["id"] for img in coco["images"]} - removed)
+    return keep_images(coco, {img["id"] for img in coco["images"]} - removed)
 
 
 def make_folds(coco, num_folds, seed=0):
@@ -59,7 +70,7 @@ def make_folds(coco, num_folds, seed=0):
 
     classes_by_image = {image_id: set() for image_id in image_ids}
     for ann in coco["annotations"]:
-        if ann["image_id"] in classes_by_image:
+        if ann["image_id"] in classes_by_image and is_object(ann):
             classes_by_image[ann["image_id"]].add(ann["category_id"])
 
     images_per_class = defaultdict(int)
@@ -84,13 +95,15 @@ def make_folds(coco, num_folds, seed=0):
 def split_coco(coco, val_ids):
     """Return ``(train, val)`` COCO dicts. Both keep the full category list."""
     all_ids = {img["id"] for img in coco["images"]}
-    return _subset(coco, all_ids - set(val_ids)), _subset(coco, all_ids & set(val_ids))
+    return keep_images(coco, all_ids - set(val_ids)), keep_images(coco, all_ids & set(val_ids))
 
 
-def prepare_training_data(train_json, output_dir, val_json=None, num_folds=0, fold=0, seed=0, exclude=()):
-    """Apply the exclude list and the optional split, and write the result to ``output_dir``.
+def prepare_training_data(
+    train_json, output_dir, val_json=None, num_folds=0, fold=0, seed=0, exclude=(), use_unannotated=False
+):
+    """Choose the images to use, apply the optional split, and write the result to ``output_dir``.
 
-    The original files are never changed. If there is nothing to do, their paths are returned as they are.
+    The original files are never changed. A file that needs no changes is used as it is.
 
     Args:
         train_json: COCO JSON with the training images.
@@ -100,47 +113,51 @@ def prepare_training_data(train_json, output_dir, val_json=None, num_folds=0, fo
         fold: Index of the fold used for validation, starting at 0.
         seed: Seed for the split. The same seed gives the same folds.
         exclude: Image file names to leave out of training and validation.
+        use_unannotated: Use images without annotations as clean images (see ``select_usable_images``).
 
     Returns:
-        (train_json_path, val_json_path). The second one is None without validation data.
+        PreparedData. Its ``val_json`` is None without validation data.
 
     Raises:
         ValueError: With a message for the user if the settings don't fit the data.
     """
     if num_folds and not 0 <= fold < num_folds:
         raise ValueError(f"Fold must be between 1 and {num_folds}")
-    if not num_folds and not exclude:
-        return train_json, val_json
 
-    train = _load(train_json)
-    val = _load(val_json) if val_json and not num_folds else None
-    unknown = set(exclude) - _image_names(train) - (_image_names(val) if val else set())
+    originals = {"train": _load(train_json)}
+    if val_json and not num_folds:
+        originals["val"] = _load(val_json)
+    unknown = set(exclude).difference(*(_image_names(coco) for coco in originals.values()))
     if unknown:
         raise ValueError(f"Excluded images not found in the dataset: {', '.join(sorted(unknown))}")
 
-    train = exclude_images(train, set(exclude) & _image_names(train))
+    prepared, notes = {}, []
+    for name, coco in originals.items():
+        coco = exclude_images(coco, set(exclude) & _image_names(coco))
+        prepared[name], reasons = select_usable_images(coco, use_unannotated)
+        label = "Validation: " if name == "val" else ""
+        notes += [label + reason for reason in reasons]
+        if not prepared[name]["images"]:
+            raise ValueError(f"No {'validation' if name == 'val' else 'training'} images are left to use")
     if num_folds:
-        train, val = split_coco(train, make_folds(train, num_folds, seed)[fold])
-    elif val:
-        val = exclude_images(val, set(exclude) & _image_names(val))
-    if not train["images"]:
-        raise ValueError("No training images are left after applying the exclude list")
+        val_ids = make_folds(prepared["train"], num_folds, seed)[fold]
+        prepared["train"], prepared["val"] = split_coco(prepared["train"], val_ids)
 
-    sources = {Path(path).resolve() for path in (train_json, val_json) if path}
-    paths = []
-    for name, part in (("train_prepared.json", train), ("val_prepared.json", val)):
-        if part is None:
-            paths.append(None)
+    sources = {"train": train_json, "val": val_json}
+    paths = {"train": None, "val": None}
+    for name, coco in prepared.items():
+        if name in originals and len(coco["images"]) == len(originals[name]["images"]):
+            paths[name] = sources[name]
             continue
-        path = Path(output_dir) / name
-        if path.resolve() in sources:
+        path = Path(output_dir) / f"{name}_prepared.json"
+        if path.resolve() in {Path(source).resolve() for source in sources.values() if source}:
             raise ValueError(f"{path} is one of the input files. Choose another output directory.")
-        paths.append(path)
-    Path(output_dir).mkdir(parents=True, exist_ok=True)
-    for path, part in zip(paths, (train, val)):
-        if path:
-            path.write_text(json.dumps(part), encoding="utf-8")
-    return tuple(str(path) if path else None for path in paths)
+        paths[name] = str(path)
+    for name, path in paths.items():
+        if path and path != sources[name]:
+            Path(output_dir).mkdir(parents=True, exist_ok=True)
+            Path(path).write_text(json.dumps(prepared[name]), encoding="utf-8")
+    return PreparedData(paths["train"], paths["val"], notes)
 
 
 def _load(json_path):
@@ -151,11 +168,3 @@ def _load(json_path):
 def _image_names(coco):
     """All names an image can be excluded by: its ``file_name`` and the last path component."""
     return {name for img in coco["images"] for name in (img["file_name"], Path(img["file_name"]).name)}
-
-
-def _subset(coco, image_ids):
-    """Copy ``coco`` keeping only the given images and their annotations."""
-    subset = dict(coco)
-    subset["images"] = [img for img in coco["images"] if img["id"] in image_ids]
-    subset["annotations"] = [ann for ann in coco["annotations"] if ann["image_id"] in image_ids]
-    return subset

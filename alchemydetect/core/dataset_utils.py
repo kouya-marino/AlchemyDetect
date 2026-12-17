@@ -6,6 +6,8 @@ from pathlib import Path
 from detectron2.data import DatasetCatalog, MetadataCatalog
 from detectron2.data.datasets import register_coco_instances
 
+from .dataset_filter import is_object
+
 
 def register_coco_dataset(name, json_path, image_root):
     """Register a COCO-format dataset, skipping if already registered."""
@@ -100,7 +102,7 @@ def get_dataset_summary(json_path):
     categories = sorted(data.get("categories", []), key=lambda c: c["id"])
     return {
         "num_images": len(data.get("images", [])),
-        "num_annotations": len(data.get("annotations", [])),
+        "num_annotations": sum(1 for ann in data.get("annotations", []) if is_object(ann)),
         "num_classes": len(categories),
         "class_names": [c["name"] for c in categories],
     }
