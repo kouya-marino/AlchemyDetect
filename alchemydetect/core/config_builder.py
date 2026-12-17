@@ -54,6 +54,10 @@ def build_cfg(
     cfg.DATASETS.TRAIN = (train_dataset_name,)
     cfg.DATASETS.TEST = (val_dataset_name,) if val_dataset_name else ()
 
+    # Train on clean images too. Detectron2 would drop every image without annotations; images
+    # that should not be used are already left out of the JSON (see dataset_filter).
+    cfg.DATALOADER.FILTER_EMPTY_ANNOTATIONS = False
+
     # Dataloader — use 0 workers to avoid nested multiprocessing issues on Windows
     cfg.DATALOADER.NUM_WORKERS = 0
 

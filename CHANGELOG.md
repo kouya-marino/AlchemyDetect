@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Clean images are used for training: images marked as clean in AlchemyAnnotate, and
+  optionally all images without annotations. They were always dropped before.
+- Images marked as to do or draft in AlchemyAnnotate are left out of training and validation.
 - Train tab: hold out validation images from the training images. Whole images are split
   into folds with the classes spread evenly, and a seed makes the split repeatable.
 - Train tab: an exclude list, a text file with image file names to leave out.
@@ -17,6 +20,8 @@ All notable changes to this project will be documented in this file.
   `requirements.txt`. The newest release broke the Detectron2 import.
 
 ### Fixed
+- Mask R-CNN failed after training had started if annotations had no masks. The Train tab
+  now explains this before starting.
 - The dataset summary logged when training starts is no longer wiped from the Train
   tab's log straight away.
 

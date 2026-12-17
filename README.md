@@ -57,6 +57,18 @@ AlchemyDetect uses **COCO JSON** format for training datasets. You need:
 - **Exclude List** is a text file with one image file name per line. Those images are left out of
   training and validation. Lines starting with `#` are comments.
 
+#### Images without objects
+Clean images teach the model what "nothing to find" looks like. Which images are used:
+
+| Image | Used |
+|---|---|
+| With annotated objects | Yes |
+| Marked as clean in AlchemyAnnotate | Yes |
+| Marked as to do or draft in AlchemyAnnotate | No |
+| No annotations and no status | Only with **Images without annotations are clean** switched on |
+
+The training log shows how many images were left out and why.
+
 Your annotation files are never changed. The prepared copies are saved in the output directory as
 `train_prepared.json` and `val_prepared.json`.
 
