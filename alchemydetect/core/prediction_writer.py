@@ -111,7 +111,7 @@ def encode_mask(mask):
     return {"size": [int(v) for v in rle["size"]], "counts": rle["counts"].decode("ascii")}
 
 
-def build_predictions(results, class_names=None, model="", threshold=None, ng_classes=None):
+def build_predictions(results, class_names=None, model="", threshold=None, ng_classes=None, inner_boxes_removed=False):
     """Build a COCO dict from the results of one run.
 
     Args:
@@ -121,6 +121,7 @@ def build_predictions(results, class_names=None, model="", threshold=None, ng_cl
         model: Model file name, stored for reference.
         threshold: Score threshold used for the run, stored for reference.
         ng_classes: Names of the classes that make an image NG. Each image then gets a ``verdict``.
+        inner_boxes_removed: Whether boxes inside stronger ones were removed, stored for reference.
 
     Raises:
         PredictionSaveError: if two images share a file name, or an image changed or
@@ -172,6 +173,8 @@ def build_predictions(results, class_names=None, model="", threshold=None, ng_cl
         info["score_threshold"] = threshold
     if ng_classes:
         info["ng_classes"] = list(ng_classes)
+    if inner_boxes_removed:
+        info["inner_boxes_removed"] = True
     return {
         "info": info,
         "images": images,

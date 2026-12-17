@@ -23,11 +23,12 @@ class ImageInferenceWorker(QThread):
     IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
     INIT_ERROR_LABEL = "Inference initialization error"
 
-    def __init__(self, image_paths, threshold=0.5, class_names=None):
+    def __init__(self, image_paths, threshold=0.5, class_names=None, remove_inner=False):
         super().__init__()
         self._image_paths = image_paths
         self._threshold = threshold
         self._class_names = class_names or []
+        self._remove_inner = remove_inner
         self._should_stop = False
 
     def stop(self):
@@ -63,6 +64,7 @@ class ImageInferenceWorker(QThread):
         import cv2
 
         from alchemydetect.core.inferencer import visualize_predictions
+        from alchemydetect.core.inner_boxes import remove_inner_boxes
 
         try:
             detect, metadata = self._setup()
@@ -76,6 +78,8 @@ class ImageInferenceWorker(QThread):
                         raise ValueError(f"Could not read image: {img_path}")
                     start = time.perf_counter()
                     instances = detect(img_bgr)
+                    if self._remove_inner:
+                        instances = remove_inner_boxes(instances)
                     detection_ms = (time.perf_counter() - start) * 1000.0
                     annotated = visualize_predictions(img_bgr, instances, metadata)
                     self.result_ready.emit(str(img_path), instances, annotated, detection_ms)

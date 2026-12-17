@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Remove inner boxes** in the Inference and Deploy tabs: removes a box if at least half of it lies
+  inside a stronger box of the same class, for large objects that get several boxes. Off by
+  default. The NG / OK verdict and the validation scores don't change.
+
 ## [1.0.0] - 2026-12-17
 
 ### Added

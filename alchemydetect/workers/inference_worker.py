@@ -11,7 +11,16 @@ class InferenceWorker(ImageInferenceWorker):
 
     INIT_ERROR_LABEL = "Inference initialization error"
 
-    def __init__(self, config_yaml_path, weights_path, image_paths, threshold=0.5, class_names=None, device=AUTO):
+    def __init__(
+        self,
+        config_yaml_path,
+        weights_path,
+        image_paths,
+        threshold=0.5,
+        class_names=None,
+        device=AUTO,
+        remove_inner=False,
+    ):
         """
         Args:
             config_yaml_path: Config of a Detectron2 model, or None for other models.
@@ -20,8 +29,9 @@ class InferenceWorker(ImageInferenceWorker):
             threshold: Confidence threshold.
             class_names: Optional list of class name strings.
             device: "auto", "cuda" or "cpu". The device the model was trained on doesn't matter.
+            remove_inner: Remove boxes that lie inside a stronger box of the same class.
         """
-        super().__init__(image_paths, threshold, class_names)
+        super().__init__(image_paths, threshold, class_names, remove_inner)
         self._config_yaml_path = config_yaml_path
         self._weights_path = str(weights_path)
         self._device = device
