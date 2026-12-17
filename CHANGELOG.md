@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- CI: PyTorch and torchvision are installed from the version ranges in
+  `requirements.txt`. The newest release broke the Detectron2 import.
+
 ## [0.5.1] - 2026-06-01
 
 ### Changed
