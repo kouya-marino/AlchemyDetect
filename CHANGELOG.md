@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- The dataset summary logged when training starts is no longer wiped from the Train
+  tab's log straight away.
+
 ## [0.5.1] - 2026-06-01
 
 ### Changed
