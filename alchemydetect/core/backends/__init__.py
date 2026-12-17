@@ -4,8 +4,9 @@ Each backend is a module with these functions:
 
 - ``missing_packages()``: None if it can be used, otherwise a message for the user. Cheap: it
   must not import the framework.
-- ``train(job, reporter)``: train in the current process, save the model in ``job.output_dir``
-  and return ``detect``.
+- ``train(job, reporter, checks)``: train in the current process and save the model as
+  ``model_final.pth`` in ``job.output_dir``. After each iteration, call ``checks.after_iteration`` with
+  a function that saves the current model in the same format. Temporary files go to ``job.work_dir``.
 - ``load_detector(weights_path, threshold, device, config_path=None)``: load a saved model and
   return ``detect``. Only Detectron2 models have a config file.
 

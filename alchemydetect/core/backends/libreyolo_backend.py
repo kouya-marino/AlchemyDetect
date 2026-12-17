@@ -19,9 +19,6 @@ from .yolo_files import download_weights, write_dataset
 WEIGHTS_FILENAME = "model_final.pth"
 WEIGHTS_URL = "https://huggingface.co/LibreYOLO/{0}/resolve/main/{0}.pt"
 
-# Same floor as Detectron2, so that validation scores of both can be compared.
-MIN_SCORE = 0.05
-
 
 def missing_packages():
     if find_spec("libreyolo"):
@@ -29,13 +26,11 @@ def missing_packages():
     return 'YOLOv9 and YOLOX models need an extra package. Install it with:\n\npip install "alchemydetect[libreyolo]"'
 
 
-def train(job, reporter):
+def train(job, reporter, checks):
     from libreyolo import LibreYOLO
     from libreyolo.training.trainer import BaseTrainer
 
-    work_dir = Path(job.output_dir).resolve() / "yolo"
-    if work_dir.exists():
-        shutil.rmtree(work_dir)
+    work_dir = job.work_dir
     epochs, images_per_epoch = plan_epochs(job)
     _, data_file = write_dataset(job, work_dir / "dataset", count=images_per_epoch)
 
@@ -46,7 +41,7 @@ def train(job, reporter):
     model = LibreYOLO(str(weights), device=device)
 
     original = BaseTrainer._training_loss_values
-    BaseTrainer._training_loss_values = _reporting(original, reporter)
+    BaseTrainer._training_loss_values = _reporting(original, reporter, checks)
     reporter.log("Weights loaded. Starting training...")
     reporter.status("running")
     try:
@@ -74,8 +69,6 @@ def train(job, reporter):
     # The averaged weights of the last iteration. "best.pt" is chosen by a validation score.
     final = Path(job.output_dir) / WEIGHTS_FILENAME
     shutil.copyfile(next(work_dir.glob("run*/weights/last.pt")), final)
-    shutil.rmtree(work_dir)
-    return load_detector(str(final), MIN_SCORE, job.device)
 
 
 def plan_epochs(job):
@@ -89,7 +82,7 @@ def plan_epochs(job):
     return epochs, max(1, round(job.max_iter / epochs)) * job.batch_size
 
 
-def _reporting(original, reporter):
+def _reporting(original, reporter, checks):
     """Wrap the method that LibreYOLO calls after every batch, as it has no callback for that."""
     done = 0
 
@@ -100,6 +93,12 @@ def _reporting(original, reporter):
         done += 1
         if done % REPORT_PERIOD == 0:
             reporter.metrics(done, loss)
+
+        def save(path):
+            trainer._save_checkpoint(trainer.current_epoch, loss, is_best=False)
+            shutil.copyfile(trainer.save_dir / "weights" / "last.pt", path)
+
+        checks.after_iteration(done, save)
         return loss, parts
 
     return loss_values

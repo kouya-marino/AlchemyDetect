@@ -160,6 +160,16 @@ It also counts images with objects where nothing was detected, and images withou
 something was. The output directory gets `validation_scores.json`, and `validation_predictions.json`
 with all detections, including low scores, as a COCO file.
 
+#### Best model and early stopping
+With few images, a model can get worse again when it trains for too long. With validation images, you can:
+
+- **Keep the best model**: the model is scored every few iterations, and the one with the best AP50 becomes the
+  final model. The last one is saved as `model_last.pth`.
+- **Stop early** when the scores have not improved for a number of checks.
+
+Each check takes as long as detecting on all validation images. A model chosen this way scores a little better on
+these validation images than on new ones, so keep some images apart if you need an honest final score.
+
 #### Images without objects
 Clean images teach the model what "nothing to find" looks like. Which images are used:
 

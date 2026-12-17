@@ -1,6 +1,7 @@
 """Description of one training run, and the channel a run reports through."""
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 from .device import AUTO
@@ -26,6 +27,14 @@ class TrainJob:
     tiling: Optional[TileSettings] = None
     device: str = AUTO
     ng_classes: Optional[list] = None
+    check_period: int = 0  # iterations between checks on the validation images, 0 for none
+    keep_best: bool = False  # keep the model with the best check instead of the last one
+    patience: int = 0  # checks without improvement before the training stops, 0 to never stop early
+
+    @property
+    def work_dir(self):
+        """Folder for files that are only needed during training. It is deleted afterwards."""
+        return Path(self.output_dir).resolve() / "work"
 
 
 class TrainReporter:

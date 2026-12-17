@@ -10,10 +10,9 @@ def missing_packages():
     return None  # Detectron2 is required by the app itself
 
 
-def train(job, reporter):
+def train(job, reporter, checks):
     from alchemydetect.core.config_builder import build_cfg
     from alchemydetect.core.dataset_utils import register_coco_dataset
-    from alchemydetect.core.inferencer import make_detector
     from alchemydetect.core.trainer import AlchemyTrainer
 
     register_coco_dataset(TRAIN_DATASET, job.train_json, job.train_images)
@@ -23,13 +22,11 @@ def train(job, reporter):
 
     reporter.log(f"Downloading pretrained weights if needed...\n  {cfg.MODEL.WEIGHTS}")
     reporter.status("downloading")
-    trainer = AlchemyTrainer(cfg, reporter)
+    trainer = AlchemyTrainer(cfg, reporter, checks)
     trainer.resume_or_load(resume=False)
     reporter.log("Weights loaded. Starting training...")
     reporter.status("running")
-    trainer.train()
-    trainer.model.eval()
-    return make_detector(trainer.model, cfg)
+    trainer.train()  # saves model_final.pth
 
 
 def load_detector(weights_path, threshold, device, config_path=None):
