@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- CI: PyTorch and torchvision are installed from the version ranges in
+  `requirements.txt`. The newest release broke the Detectron2 import.
+
 ### Fixed
 - The dataset summary logged when training starts is no longer wiped from the Train
   tab's log straight away.
