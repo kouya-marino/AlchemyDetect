@@ -397,6 +397,10 @@ def test_train_tab_model_defaults_and_checks(temp_dir, monkeypatch):
 
     tab._model_combo.setCurrentText("RF-DETR (Small)")
     assert (tab._lr_spin.value(), tab._image_size_spin.value()) == (0.0001, 512)
+    assert tab._license_label.isHidden()
+    tab._model_combo.setCurrentText("YOLO26 (Small)")
+    assert "AGPL-3.0" in tab._license_label.text() and not tab._license_label.isHidden()
+    tab._model_combo.setCurrentText("RF-DETR (Small)")
 
     monkeypatch.setattr(rfdetr_backend, "find_spec", lambda name: None)
     tab._on_start()

@@ -54,6 +54,12 @@ rfdetr = [
     "torch>=2.4",
 ]
 
+# YOLO26 models. Ultralytics is licensed under AGPL-3.0, so it is never installed by default.
+# Install with: pip install alchemydetect[yolo26]
+yolo26 = [
+    "ultralytics>=8.4.244,<8.5",
+]
+
 [project.urls]
 Homepage = "https://github.com/kouya-marino/AlchemyDetect"
 Repository = "https://github.com/kouya-marino/AlchemyDetect"

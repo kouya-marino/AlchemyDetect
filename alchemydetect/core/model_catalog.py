@@ -1,6 +1,6 @@
 """Available models."""
 
-from .backends import DETECTRON2, RFDETR
+from .backends import DETECTRON2, RFDETR, ULTRALYTICS
 
 # Detectron2 models: user-friendly name -> model zoo config path and task type
 _DETECTRON2_MODELS = {
@@ -78,19 +78,42 @@ def _rfdetr_entry(variant, image_size, task):
         "image_size": image_size,
         "image_size_step": step,
         "lr": 0.0001,
+        "batch_size": 4 if image_size <= 600 else 2,
+    }
+
+
+# YOLO26 models: size -> letter in the Ultralytics model names
+_YOLO26_SIZES = {"Nano": "n", "Small": "s", "Medium": "m", "Large": "l", "XLarge": "x"}
+
+
+def _yolo26_entry(variant, task):
+    return {
+        "backend": ULTRALYTICS,
+        "variant": variant,
+        "task": task,
+        "image_size": 640,
+        "image_size_step": 32,
+        "lr": 0.001,
+        "batch_size": 8,
+        "license": "AGPL-3.0",
     }
 
 
 # Maps user-friendly name -> backend, task, default settings and what the backend needs to know
 MODEL_ZOO = {
     **{
-        name: {"backend": DETECTRON2, "image_size": 800, "image_size_step": 1, "lr": 0.0025, **entry}
+        name: {"backend": DETECTRON2, "image_size": 800, "image_size_step": 1, "lr": 0.0025, "batch_size": 2, **entry}
         for name, entry in _DETECTRON2_MODELS.items()
     },
     **{f"RF-DETR ({size})": _rfdetr_entry(*model, "detection") for size, model in _RFDETR_MODELS.items()},
     **{
         f"RF-DETR Seg ({size})": _rfdetr_entry(*model, "instance_segmentation")
         for size, model in _RFDETR_MASK_MODELS.items()
+    },
+    **{f"YOLO26 ({size})": _yolo26_entry(f"yolo26{letter}", "detection") for size, letter in _YOLO26_SIZES.items()},
+    **{
+        f"YOLO26 Seg ({size})": _yolo26_entry(f"yolo26{letter}-seg", "instance_segmentation")
+        for size, letter in _YOLO26_SIZES.items()
     },
 }
 
@@ -111,7 +134,8 @@ def get_segmentation_models():
 
 
 def get_entry(model_name):
-    """Return the settings of a model: ``backend``, ``task``, ``image_size``, ``image_size_step``, ``lr``."""
+    """Return the settings of a model: ``backend``, ``task``, ``image_size``, ``image_size_step``, ``lr``,
+    ``batch_size``, and ``license`` if it is not a permissive one."""
     return MODEL_ZOO[model_name]
 
 

@@ -31,8 +31,19 @@ A desktop GUI application for training and running inference with Detectron2 mod
 | RF-DETR Nano, Small, Medium, Large | Object Detection | 384, 512, 576, 704 |
 | RF-DETR Seg Nano, Small, Medium, Large, XLarge, 2XLarge | Instance Segmentation | 312 to 768 |
 
+**YOLO26** models need an extra install too: `pip install "alchemydetect[yolo26]"`.
+
+| Model | Task | Image size |
+|-------|------|------------|
+| YOLO26 Nano, Small, Medium, Large, XLarge | Object Detection | 640 |
+| YOLO26 Seg Nano, Small, Medium, Large, XLarge | Instance Segmentation | 640 |
+
+> **License:** YOLO26 uses [Ultralytics](https://ultralytics.com/license), which is under AGPL-3.0. AlchemyDetect
+> itself stays under MIT and never installs it by default. If you give others software that includes it, or offer
+> it as a service, you may have to publish your source code or buy a license from Ultralytics.
+
 RF-DETR squeezes every image to a square of the image size. Use tiles for small objects in large photos.
-These models can't be exported yet.
+RF-DETR and YOLO26 models can't be exported yet.
 
 Cascade models refine their boxes in several steps, which gives more exact boxes. X101 is the largest
 backbone: more accurate on COCO, but slower. It needs nearly 7 GB of GPU memory for a batch size of 2, and 4.5 GB
@@ -46,6 +57,9 @@ pip install -r requirements.txt
 
 # Optional: RF-DETR models
 pip install "alchemydetect[rfdetr]"
+
+# Optional: YOLO26 models (AGPL-3.0 license)
+pip install "alchemydetect[yolo26]"
 
 # Run the application
 python main.py

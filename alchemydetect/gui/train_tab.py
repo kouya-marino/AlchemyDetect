@@ -210,8 +210,16 @@ class TrainTab(QWidget):
         mg_layout = QVBoxLayout(model_group)
         self._model_combo = QComboBox()
         self._model_combo.addItems(get_model_names())
-        self._model_combo.setToolTip("Choosing a model sets the learning rate and image size that suit it")
+        self._model_combo.setToolTip("Choosing a model sets the learning rate, image size and batch size that suit it")
         mg_layout.addWidget(self._model_combo)
+        self._license_label = QLabel("")
+        self._license_label.setStyleSheet("color: #d84315;")
+        self._license_label.setToolTip(
+            "If you give others software that includes this model type, or offer it as a service,\n"
+            "you may have to publish your source code or buy a license."
+        )
+        self._license_label.setVisible(False)
+        mg_layout.addWidget(self._license_label)
         config_row.addWidget(model_group)
 
         # Hyperparameters group
@@ -338,11 +346,14 @@ class TrainTab(QWidget):
             self._set_class_rules(dialog.rules())
 
     def _set_model_defaults(self, model_name):
-        """Each model type needs its own learning rate and image size."""
+        """Each model type needs its own learning rate, image size and batch size, and may have a license to show."""
         model = get_entry(model_name)
         self._lr_spin.setValue(model["lr"])
         self._image_size_spin.setSingleStep(100 if model["image_size_step"] == 1 else model["image_size_step"])
         self._image_size_spin.setValue(model["image_size"])
+        self._batch_spin.setValue(model["batch_size"])
+        self._license_label.setText(f"License: {model.get('license')}, different from AlchemyDetect's")
+        self._license_label.setVisible("license" in model)
 
     def _update_split_controls(self, split):
         """Use either the split settings or the separate validation files."""

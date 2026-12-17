@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from alchemydetect.core.backends import get_backend, rfdetr_backend
+from alchemydetect.core.backends import get_backend, rfdetr_backend, ultralytics_backend
 from alchemydetect.core.model_catalog import MODEL_ZOO
 from alchemydetect.core.train_job import TrainJob, TrainReporter
 
@@ -117,3 +117,45 @@ def test_safe_globals_for_older_torch(monkeypatch):
     with torch.serialization.safe_globals([types.SimpleNamespace]):
         assert types.SimpleNamespace in torch.serialization.get_safe_globals()
     assert set(torch.serialization.get_safe_globals()) == before
+
+
+def test_yolo_dataset(tmp_path):
+    count, data_file = ultralytics_backend._write_dataset(_rfdetr_job(str(tmp_path)), tmp_path / "set", False)
+    data = json.loads(data_file.read_text())
+    assert count == 2 and data["names"] == {"0": "net", "1": "hole"}
+    images = (tmp_path / "set" / "train.txt").read_text().split("\n")
+    assert len(images) == 2 and all(cv2.imread(path) is not None for path in images)
+    labels = [(tmp_path / "set" / "labels" / "train" / f"{i:06d}.txt").read_text() for i in (1, 2)]
+    assert labels[0] == ""  # an image without objects is trained on, with an empty label file
+    assert labels[1] == "1 0.091667 0.183333 0.150000 0.300000"
+    assert (tmp_path / "set" / "val.txt").read_text() == images[1]
+
+
+def test_yolo_labels_stay_inside_the_image():
+    ann = {"bbox": [-5, 20, 25, 20], "segmentation": [[-5, 20, 20, 20, 20, 40]]}
+    assert ultralytics_backend._label_lines(ann, 0, 40, 30, False) == ["0 0.250000 0.833333 0.500000 0.333333"]
+    (line,) = ultralytics_backend._label_lines(ann, 0, 40, 30, True)
+    values = [float(v) for v in line.split()[1:]]
+    assert len(values) == 6 and min(values) >= 0 and max(values) <= 1
+    assert ultralytics_backend._label_lines({"bbox": [50, 0, 10, 10]}, 0, 40, 30, False) == []
+    with pytest.raises(ValueError, match="RLE"):
+        ultralytics_backend._label_lines({**ann, "segmentation": {"counts": "x"}}, 0, 40, 30, True)
+
+
+def test_yolo_stops_at_the_requested_iteration():
+    messages = []
+    reporter = TrainReporter(types.SimpleNamespace(put=messages.append), types.SimpleNamespace(is_set=lambda: False))
+    job = TrainJob("YOLO26 (Nano)", "", "", "", max_iter=40, batch_size=2)
+    on_batch = ultralytics_backend._make_callbacks(job, reporter)["on_train_batch_end"]
+    trainer = types.SimpleNamespace(loss=3.0, stop=False)
+    for _ in range(39):
+        on_batch(trainer)
+    assert not trainer.stop
+    on_batch(trainer)
+    assert trainer.stop
+    assert [(m["iter"], m["total_loss"]) for m in messages] == [(20, 1.5), (40, 1.5)]
+
+
+def test_yolo_missing_package_message_names_the_license(monkeypatch):
+    monkeypatch.setattr(ultralytics_backend, "find_spec", lambda name: None)
+    assert "AGPL-3.0" in ultralytics_backend.missing_packages()

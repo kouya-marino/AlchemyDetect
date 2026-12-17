@@ -18,8 +18,13 @@ from importlib import import_module
 
 DETECTRON2 = "detectron2"
 RFDETR = "rfdetr"
+ULTRALYTICS = "ultralytics"
 
-_MODULES = {DETECTRON2: "detectron2_backend", RFDETR: "rfdetr_backend"}
+_MODULES = {
+    DETECTRON2: "detectron2_backend",
+    RFDETR: "rfdetr_backend",
+    ULTRALYTICS: "ultralytics_backend",
+}
 
 
 def get_backend(name):
