@@ -18,9 +18,14 @@ A desktop GUI application for training and running inference with Detectron2 mod
 
 | Model | Task |
 |-------|------|
-| Faster R-CNN (R50-FPN, R101-FPN) | Object Detection |
+| Faster R-CNN (R50-FPN, R101-FPN, X101-FPN) | Object Detection |
+| Cascade R-CNN (R50-FPN) | Object Detection |
 | RetinaNet (R50-FPN, R101-FPN) | Object Detection |
-| Mask R-CNN (R50-FPN, R101-FPN) | Instance Segmentation |
+| Mask R-CNN (R50-FPN, R101-FPN, X101-FPN) | Instance Segmentation |
+| Cascade Mask R-CNN (R50-FPN) | Instance Segmentation |
+
+Cascade models refine their boxes in several steps, which gives more exact boxes. X101 is the largest
+backbone: more accurate on COCO, but slower, and with 8 GB of GPU memory you may need a batch size of 1.
 
 ## Quick Start
 

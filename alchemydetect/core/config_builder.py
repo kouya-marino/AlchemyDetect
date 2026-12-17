@@ -7,7 +7,7 @@ from detectron2 import model_zoo
 from detectron2.config import get_cfg
 
 from .dataset_utils import get_num_classes
-from .model_catalog import get_config_path
+from .model_catalog import get_config_path, get_task
 
 DEFAULT_IMAGE_SIZE = 800
 # Detectron2's defaults for 800 pixels: a random short side of 640 to 800, and a long side up to 1333.
@@ -93,6 +93,8 @@ def build_cfg(
     cfg.SOLVER.MAX_ITER = max_iter
     cfg.SOLVER.STEPS = []  # No LR decay for simplicity
     cfg.SOLVER.CHECKPOINT_PERIOD = max(max_iter // 5, 100)
+
+    cfg.MODEL.MASK_ON = get_task(model_name) == "instance_segmentation"
 
     # Number of classes
     if hasattr(cfg.MODEL, "ROI_HEADS"):

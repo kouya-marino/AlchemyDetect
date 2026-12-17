@@ -11,21 +11,21 @@ from alchemydetect.core.model_catalog import (
 
 def test_get_model_names():
     names = get_model_names()
-    assert len(names) == 6
+    assert len(names) == 10
     assert "Faster R-CNN (R50-FPN)" in names
     assert "Mask R-CNN (R50-FPN)" in names
 
 
 def test_get_detection_models():
     models = get_detection_models()
-    assert len(models) == 4
+    assert len(models) == 6
     for name in models:
         assert get_task(name) == "detection"
 
 
 def test_get_segmentation_models():
     models = get_segmentation_models()
-    assert len(models) == 2
+    assert len(models) == 4
     for name in models:
         assert get_task(name) == "instance_segmentation"
 
