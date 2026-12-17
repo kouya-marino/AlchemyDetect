@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- YOLOv9 models in four sizes and YOLOX models in six sizes, for boxes. An optional install with
+  `pip install "alchemydetect[libreyolo]"`, with permissive licenses (MIT and Apache-2.0).
 - YOLO26 models, an optional install with `pip install "alchemydetect[yolo26]"`: five sizes for
   boxes and five for masks. Ultralytics is licensed under AGPL-3.0, and the Train tab shows this.
   Its usage statistics, automatic installs and tracking integrations are switched off.

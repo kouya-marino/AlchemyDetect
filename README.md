@@ -42,8 +42,17 @@ A desktop GUI application for training and running inference with Detectron2 mod
 > itself stays under MIT and never installs it by default. If you give others software that includes it, or offer
 > it as a service, you may have to publish your source code or buy a license from Ultralytics.
 
+**YOLOv9 and YOLOX** models have permissive licenses (MIT and Apache-2.0) and need
+`pip install "alchemydetect[libreyolo]"`.
+
+| Model | Task | Image size |
+|-------|------|------------|
+| YOLOv9 Tiny, Small, Medium, Compact | Object Detection | 640 |
+| YOLOX Nano, Tiny | Object Detection | 416 |
+| YOLOX Small, Medium, Large, XLarge | Object Detection | 640 |
+
 RF-DETR squeezes every image to a square of the image size. Use tiles for small objects in large photos.
-RF-DETR and YOLO26 models can't be exported yet.
+RF-DETR and YOLO models can't be exported yet.
 
 Cascade models refine their boxes in several steps, which gives more exact boxes. X101 is the largest
 backbone: more accurate on COCO, but slower. It needs nearly 7 GB of GPU memory for a batch size of 2, and 4.5 GB
@@ -60,6 +69,9 @@ pip install "alchemydetect[rfdetr]"
 
 # Optional: YOLO26 models (AGPL-3.0 license)
 pip install "alchemydetect[yolo26]"
+
+# Optional: YOLOv9 and YOLOX models
+pip install "alchemydetect[libreyolo]"
 
 # Run the application
 python main.py

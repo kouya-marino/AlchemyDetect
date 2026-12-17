@@ -60,6 +60,12 @@ yolo26 = [
     "ultralytics>=8.4.244,<8.5",
 ]
 
+# YOLOv9 and YOLOX models (MIT and Apache-2.0). Install with: pip install alchemydetect[libreyolo]
+# The training code relies on details of this version, so it is limited to the tested series.
+libreyolo = [
+    "libreyolo>=1.8.0,<1.9",
+]
+
 [project.urls]
 Homepage = "https://github.com/kouya-marino/AlchemyDetect"
 Repository = "https://github.com/kouya-marino/AlchemyDetect"

@@ -19,11 +19,13 @@ from importlib import import_module
 DETECTRON2 = "detectron2"
 RFDETR = "rfdetr"
 ULTRALYTICS = "ultralytics"
+LIBREYOLO = "libreyolo"
 
 _MODULES = {
     DETECTRON2: "detectron2_backend",
     RFDETR: "rfdetr_backend",
     ULTRALYTICS: "ultralytics_backend",
+    LIBREYOLO: "libreyolo_backend",
 }
 
 

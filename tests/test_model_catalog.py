@@ -12,14 +12,14 @@ from alchemydetect.core.model_catalog import (
 
 def test_get_model_names():
     names = get_model_names()
-    assert len(names) == len(set(names)) == 30
+    assert len(names) == len(set(names)) == 40
     assert "Faster R-CNN (R50-FPN)" in names
     assert "Mask R-CNN (R50-FPN)" in names
 
 
 def test_get_detection_models():
     models = get_detection_models()
-    assert len(models) == 15
+    assert len(models) == 25
     for name in models:
         assert get_task(name) == "detection"
 
