@@ -25,20 +25,15 @@ def _export_process_entry(resolved, output_dir, fmt, options, message_queue, sto
     """
     try:
         # Import heavy deps only in the child process.
-        import torch
-
+        from alchemydetect.core.device import AUTO, describe_device, resolve_device
         from alchemydetect.core.exporter import run_onnx_export, run_tensorrt_export
 
         def log(msg):
             message_queue.put({"type": "log", "msg": msg})
 
         # Decide and report the compute device in the child, never in the GUI.
-        if torch.cuda.is_available():
-            gpu_name = torch.cuda.get_device_name(0)
-            gpu_mem = torch.cuda.get_device_properties(0).total_memory / (1024**3)
-            device_str = f"GPU: {gpu_name} ({gpu_mem:.1f} GB)"
-        else:
-            device_str = "CPU (no GPU available)"
+        device = resolve_device(options.get("device", AUTO))
+        device_str = describe_device(device)
         message_queue.put({"type": "device", "device": device_str})
         log(f"Device: {device_str}")
 
@@ -49,9 +44,9 @@ def _export_process_entry(resolved, output_dir, fmt, options, message_queue, sto
         message_queue.put({"type": "status", "status": "running"})
 
         if fmt == "onnx":
-            artifacts = run_onnx_export(resolved, output_dir, options, log)
+            artifacts = run_onnx_export(resolved, output_dir, {**options, "device": device}, log)
         elif fmt == "tensorrt":
-            artifacts = run_tensorrt_export(resolved, output_dir, options, log)
+            artifacts = run_tensorrt_export(resolved, output_dir, {**options, "device": device}, log)
         else:
             raise ValueError(f"Unsupported export format: {fmt}")
 

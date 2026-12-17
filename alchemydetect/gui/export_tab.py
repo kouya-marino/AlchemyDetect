@@ -29,6 +29,7 @@ from alchemydetect.core.exporter import (
 )
 from alchemydetect.workers.export_worker import ExportProcess
 
+from .device_combo import DeviceCombo
 from .dialogs import browse_directory, load_model_dialog
 from .log_viewer import LogViewer
 
@@ -162,6 +163,10 @@ class ExportTab(QWidget):
         self._cancel_btn.clicked.connect(self._on_cancel)
         btn_row.addWidget(self._cancel_btn)
 
+        btn_row.addWidget(QLabel("Device:"))
+        self._device_combo = DeviceCombo()
+        btn_row.addWidget(self._device_combo)
+
         self._device_label = QLabel("")
         self._device_label.setStyleSheet("font-weight: bold; padding: 2px 6px;")
         btn_row.addWidget(self._device_label)
@@ -251,6 +256,7 @@ class ExportTab(QWidget):
             "validate": self._validate_check.isChecked(),
             "workspace_gb": self._trt_workspace_spin.value(),
             "score_thresh": self._score_thresh_spin.value(),
+            "device": self._device_combo.currentData(),
         }
 
         self._artifacts = []

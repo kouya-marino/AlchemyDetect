@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Device choice (Auto, GPU or CPU) in all four tabs. Choosing the GPU gives an error if it can't
+  be used, instead of silently using the CPU.
 - Tiles for small objects in large photos. The Train tab can cut training images into
   overlapping tiles, with or without the whole image. The settings are saved with the model in
   `model_info.json`, so validation, inference and exported models use the same tiles. Results are
@@ -30,6 +32,7 @@ All notable changes to this project will be documented in this file.
   `requirements.txt`. The newest release broke the Detectron2 import.
 
 ### Fixed
+- A model trained on a GPU could not be used in the Inference tab on a computer without one.
 - Detectron2's messages appeared twice in the training log.
 - Filling in only one of the two validation fields was silently ignored.
 - Mask R-CNN failed after training had started if annotations had no masks. The Train tab

@@ -32,6 +32,11 @@ pip install -r requirements.txt
 python main.py
 ```
 
+## Device
+
+Every tab has a **Device** setting. **Auto** uses an NVIDIA GPU if there is one, otherwise the CPU.
+With **GPU**, you get an error if the GPU can't be used. Models trained on a GPU also run on the CPU.
+
 ## Dataset Format
 
 AlchemyDetect uses **COCO JSON** format for training datasets. You need:

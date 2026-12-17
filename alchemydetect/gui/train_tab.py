@@ -26,6 +26,7 @@ from alchemydetect.core.model_catalog import get_model_names, get_task
 from alchemydetect.core.tiling import TileSettings
 from alchemydetect.workers.train_worker import TrainProcess
 
+from .device_combo import DeviceCombo
 from .dialogs import browse_directory, browse_file, save_model_dialog
 from .log_viewer import LogViewer
 from .loss_plot import LossPlot
@@ -262,6 +263,10 @@ class TrainTab(QWidget):
         self._save_btn.clicked.connect(self._on_save)
         btn_row.addWidget(self._save_btn)
 
+        btn_row.addWidget(QLabel("Device:"))
+        self._device_combo = DeviceCombo()
+        btn_row.addWidget(self._device_combo)
+
         # Device label
         self._device_label = QLabel("")
         self._device_label.setStyleSheet("font-weight: bold; padding: 2px 6px;")
@@ -453,7 +458,7 @@ class TrainTab(QWidget):
             )
 
         try:
-            self._train_process.start(cfg, dataset_info, tiling)
+            self._train_process.start(cfg, dataset_info, tiling, self._device_combo.currentData())
         except Exception as e:
             QMessageBox.critical(self, "Training Error", str(e))
             return

@@ -13,6 +13,8 @@ inside methods so the pure ``compute_resize_scale`` helper stays importable for
 tests on machines without any of them.
 """
 
+from .device import AUTO, CPU, GPU
+
 
 def compute_resize_scale(height, width, min_size, max_size):
     """Return the ResizeShortestEdge scale factor for an image.
@@ -174,14 +176,21 @@ class _RuntimeInferencer:
 class OnnxRuntimeInferencer(_RuntimeInferencer):
     """Runs an exported ONNX model with onnxruntime."""
 
-    def __init__(self, onnx_path, metadata):
+    def __init__(self, onnx_path, metadata, device=AUTO):
         super().__init__(metadata)
         self.active_provider = "CPUExecutionProvider"
-        self._session = self._create_session(onnx_path)
+        self._session = self._create_session(onnx_path, device)
+        if device == GPU and self.active_provider != "CUDAExecutionProvider":
+            raise RuntimeError(
+                "The model can't run on the GPU. That needs the onnxruntime-gpu package with matching CUDA "
+                "and cuDNN versions, see INSTALL.md. Choose Auto or CPU to run on the CPU."
+            )
         self._input_name = self._session.get_inputs()[0].name
 
-    def _create_session(self, onnx_path):
+    def _create_session(self, onnx_path, device):
         """Create the onnxruntime session, preferring CUDA but falling back to CPU.
+
+        With the CPU as the chosen device, CUDA is not tried.
 
         onnxruntime lists ``CUDAExecutionProvider`` whenever the onnxruntime-gpu
         package is installed, even when the CUDA/cuDNN runtime DLLs are missing.
@@ -191,7 +200,7 @@ class OnnxRuntimeInferencer(_RuntimeInferencer):
         """
         import onnxruntime as ort
 
-        if "CUDAExecutionProvider" in ort.get_available_providers():
+        if device != CPU and "CUDAExecutionProvider" in ort.get_available_providers():
             ort.set_default_logger_severity(4)  # silence the expected CUDA-load failure
             try:
                 session = ort.InferenceSession(onnx_path, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])

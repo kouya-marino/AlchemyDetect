@@ -10,10 +10,11 @@ import os
 import sys
 import traceback
 
+from alchemydetect.core.device import AUTO
 from alchemydetect.workers.spawn_process import SpawnProcess
 
 
-def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, metric_queue, stop_event):
+def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, device_choice, metric_queue, stop_event):
     """Entry point for the training child process.
 
     Args:
@@ -21,6 +22,7 @@ def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, metric_queu
         output_dir: Output directory path.
         dataset_info: Dict with dataset registration info (names, paths, json paths).
         tiling: TileSettings to train on tiles, or None.
+        device_choice: "auto", "cuda" or "cpu".
         metric_queue: multiprocessing.Queue for sending metrics/logs to parent.
         stop_event: multiprocessing.Event for receiving stop signal from parent.
     """
@@ -29,6 +31,7 @@ def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, metric_queu
         from detectron2.config import get_cfg
 
         from alchemydetect.core.dataset_utils import get_class_names, register_coco_dataset
+        from alchemydetect.core.device import describe_device, resolve_device
         from alchemydetect.core.tiling import cut_dataset, write_model_info
         from alchemydetect.core.trainer import AlchemyTrainer, QueueLogHandler
 
@@ -44,6 +47,7 @@ def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, metric_queu
         # reach the root handler above, so a second handler here would log each line twice.
         logging.getLogger("detectron2").setLevel(logging.INFO)
 
+        device = resolve_device(device_choice)
         os.makedirs(output_dir, exist_ok=True)
         if tiling:
             train = dataset_info[0]
@@ -75,9 +79,7 @@ def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, metric_queu
 
         # Decide the compute device here, in the child process, so the GUI
         # process never initializes a CUDA context (see config_builder).
-        import torch
-
-        cfg.MODEL.DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+        cfg.MODEL.DEVICE = device
         cfg.freeze()
 
         os.remove(tmp_cfg_path)
@@ -98,14 +100,7 @@ def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, metric_queu
             json.dump(class_names, f)
         metric_queue.put({"type": "log", "msg": f"Saved class mapping: {class_names}"})
 
-        # Log device info
-        device = cfg.MODEL.DEVICE
-        if device == "cuda" and torch.cuda.is_available():
-            gpu_name = torch.cuda.get_device_name(0)
-            gpu_mem = torch.cuda.get_device_properties(0).total_memory / (1024**3)
-            device_str = f"GPU: {gpu_name} ({gpu_mem:.1f} GB)"
-        else:
-            device_str = "CPU (no GPU available)"
+        device_str = describe_device(device)
         metric_queue.put({"type": "log", "msg": f"Device: {device_str}"})
         metric_queue.put({"type": "device", "device": device_str})
 
@@ -142,7 +137,7 @@ def _train_process_entry(cfg_yaml, output_dir, dataset_info, tiling, metric_queu
 class TrainProcess(SpawnProcess):
     """Manages a child process that runs Detectron2 training."""
 
-    def start(self, cfg, dataset_info, tiling=None):
+    def start(self, cfg, dataset_info, tiling=None, device=AUTO):
         """Start training in a child process.
 
         Args:
@@ -150,5 +145,6 @@ class TrainProcess(SpawnProcess):
             dataset_info: List of dicts with keys 'name', 'json_path', 'image_root'.
                 The first one is the training set.
             tiling: Optional TileSettings to cut the training images into tiles.
+            device: "auto", "cuda" or "cpu".
         """
-        self._spawn(_train_process_entry, (cfg.dump(), cfg.OUTPUT_DIR, dataset_info, tiling))
+        self._spawn(_train_process_entry, (cfg.dump(), cfg.OUTPUT_DIR, dataset_info, tiling, device))

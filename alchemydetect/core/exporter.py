@@ -13,6 +13,7 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .device import AUTO, resolve_device
 from .tiling import MODEL_INFO_FILENAME
 
 # Bake a low score threshold into the exported model so the deployment runtime
@@ -291,6 +292,7 @@ def export_onnx(
     dynamic_axes,
     log_fn,
     score_thresh=EXPORT_SCORE_THRESH,
+    device=AUTO,
 ):
     """Trace a Detectron2 model and export it to ONNX.
 
@@ -310,6 +312,7 @@ def export_onnx(
         score_thresh: Confidence threshold baked into the exported model. Detections
             below it are dropped by the model, so the deployment runtime can only
             filter above it. Lower = more flexible at deploy time.
+        device: Device to trace the model on: "auto", "cuda" or "cpu".
 
     Returns:
         Dict with output_path, output_names, output_roles, task, preprocessing.
@@ -330,8 +333,8 @@ def export_onnx(
 
     from alchemydetect.core.inferencer import load_predictor
 
-    # Decide the device here, in the child process, never in the GUI process.
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    # Resolved here, in the child process, never in the GUI process.
+    device = resolve_device(device)
     log_fn(f"Loading model and config (device: {device}, score threshold: {score_thresh})...")
     predictor, cfg = load_predictor(config_path, weights_path, threshold=score_thresh, device=device)
     model = predictor.model
@@ -502,6 +505,7 @@ def run_onnx_export(resolved, output_dir, options, log_fn):
         dynamic_axes=options["dynamic_axes"],
         log_fn=log_fn,
         score_thresh=options.get("score_thresh", EXPORT_SCORE_THRESH),
+        device=options.get("device", AUTO),
     )
 
     artifacts = [onnx_path]

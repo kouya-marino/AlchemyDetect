@@ -124,7 +124,8 @@ def test_train_tab_split_and_exclude(temp_dir, monkeypatch):
     tab._on_start()
     tab._poll_timer.stop()
 
-    cfg, (train, val), tiling = started[0]
+    cfg, (train, val), tiling, device = started[0]
+    assert device == "auto"
     assert tiling is None
     names = []
     for ds in (train, val):
