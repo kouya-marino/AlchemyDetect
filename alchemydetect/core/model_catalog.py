@@ -1,6 +1,6 @@
 """Available models."""
 
-from .backends import DETECTRON2, LIBREYOLO, RFDETR, ULTRALYTICS
+from .backends import DETECTRON2, LIBREYOLO, NANODET, RFDETR, ULTRALYTICS
 
 # Detectron2 models: user-friendly name -> model zoo config path and task type
 _DETECTRON2_MODELS = {
@@ -114,6 +114,15 @@ _LIBREYOLO_MODELS = {
 }
 
 
+# NanoDet-Plus models: name -> backbone width, name of the pretrained weights, image size
+_NANODET_MODELS = {
+    "NanoDet-Plus (m, 320)": ("1.0x", "m_320", 320),
+    "NanoDet-Plus (m, 416)": ("1.0x", "m_416", 416),
+    "NanoDet-Plus (m-1.5x, 320)": ("1.5x", "m-1.5x_320", 320),
+    "NanoDet-Plus (m-1.5x, 416)": ("1.5x", "m-1.5x_416", 416),
+}
+
+
 # Maps user-friendly name -> backend, task, default settings and what the backend needs to know
 MODEL_ZOO = {
     **{
@@ -141,6 +150,18 @@ MODEL_ZOO = {
             "batch_size": 8,
         }
         for name, (variant, image_size) in _LIBREYOLO_MODELS.items()
+    },
+    **{
+        name: {
+            "backend": NANODET,
+            "variant": (width, weights_name),
+            "task": "detection",
+            "image_size": image_size,
+            "image_size_step": 32,
+            "lr": 0.001,
+            "batch_size": 16,
+        }
+        for name, (width, weights_name, image_size) in _NANODET_MODELS.items()
     },
 }
 
