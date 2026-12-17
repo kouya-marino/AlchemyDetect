@@ -64,6 +64,26 @@ def test_train_tab_progress_bar():
     assert not tab._progress.isVisible()
 
 
+def test_train_tab_keeps_dataset_summary_on_start(coco_dataset, temp_dir, monkeypatch):
+    # The summary used to be logged and then wiped before training started.
+    from alchemydetect.gui.train_tab import TrainTab
+
+    images_dir, json_path = coco_dataset
+    tab = TrainTab()
+    monkeypatch.setattr(tab._train_process, "start", lambda cfg, dataset_info: None)
+    tab._log_viewer.append_log("line from the previous run")
+    tab._train_images_edit.setText(images_dir)
+    tab._train_json_edit.setText(json_path)
+    tab._output_dir_edit.setText(temp_dir)
+
+    tab._on_start()
+    tab._poll_timer.stop()
+
+    text = tab._log_viewer.toPlainText()
+    assert "--- Dataset Summary ---" in text
+    assert "line from the previous run" not in text
+
+
 def test_export_tab():
     from alchemydetect.core.exporter import is_onnxruntime_available
     from alchemydetect.gui.export_tab import ExportTab
