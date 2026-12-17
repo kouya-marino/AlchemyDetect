@@ -15,8 +15,6 @@ import numpy as np
 
 from .dataset_filter import is_object
 
-MODEL_INFO_FILENAME = "model_info.json"
-
 # A cut-off object stays labelled in a tile if enough of it is visible, or if it fills much of the tile.
 MIN_VISIBLE_SHARE = 0.3
 MIN_TILE_SHARE = 0.1
@@ -37,20 +35,8 @@ class TileSettings:
     overlap: float = 0.2
     whole_image: bool = True
 
-
-def write_model_info(model_dir, tiling=None):
-    """Save the settings that inference needs next to the model."""
-    info = {"backend": "detectron2", "tiling": asdict(tiling) if tiling else None}
-    (Path(model_dir) / MODEL_INFO_FILENAME).write_text(json.dumps(info, indent=2), encoding="utf-8")
-
-
-def read_tiling(model_dir):
-    """Return the TileSettings a model was trained with, or None for a model without tiles."""
-    path = Path(model_dir) / MODEL_INFO_FILENAME
-    if not path.exists():
-        return None
-    tiling = json.loads(path.read_text(encoding="utf-8")).get("tiling")
-    return TileSettings(**tiling) if tiling else None
+    def as_dict(self):
+        return asdict(self)
 
 
 def tile_windows(width, height, settings):

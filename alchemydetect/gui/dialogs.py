@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
-from alchemydetect.core.tiling import MODEL_INFO_FILENAME, read_tiling
+from alchemydetect.core.model_info import MODEL_INFO_FILENAME, read_tiling
 
 
 def browse_directory(parent, title="Select Directory", start_dir=""):

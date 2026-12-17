@@ -95,7 +95,8 @@ def test_copy_sidecar_files(temp_dir):
 
 
 def test_copy_sidecar_files_keeps_tile_settings(temp_dir):
-    from alchemydetect.core.tiling import TileSettings, read_tiling, write_model_info
+    from alchemydetect.core.model_info import read_tiling, write_model_info
+    from alchemydetect.core.tiling import TileSettings
 
     model_dir = _make_model_dir(temp_dir)
     write_model_info(model_dir, TileSettings(size=512))

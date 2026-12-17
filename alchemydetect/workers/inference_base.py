@@ -40,7 +40,8 @@ class ImageInferenceWorker(QThread):
     @staticmethod
     def _with_tiles(detect, model_path):
         """Detect on tiles if the model next to ``model_path`` was trained on tiles."""
-        from alchemydetect.core.tiling import detect_on_tiles, read_tiling
+        from alchemydetect.core.model_info import read_tiling
+        from alchemydetect.core.tiling import detect_on_tiles
 
         tiling = read_tiling(Path(model_path).parent)
         return (lambda image: detect_on_tiles(detect, image, tiling)) if tiling else detect

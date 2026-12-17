@@ -63,6 +63,18 @@ AlchemyDetect uses **COCO JSON** format for training datasets. You need:
 - **Exclude List** is a text file with one image file name per line. Those images are left out of
   training and validation. Lines starting with `#` are comments.
 
+#### Classes, groups and NG
+**Classes...** shows every labelled class. It doesn't change your annotation files.
+
+- **Train as**: classes with the same name here are trained as one class. Start with a few joined
+  classes while you have few images, and split them later with the same labels. Empty means the class
+  is skipped. **Use Class Groups** fills in the groups saved in the file (COCO `supercategory`).
+- **NG**: an image is NG if a class marked NG is detected, otherwise it is OK.
+
+With NG classes, the validation scores also show missed NG images and false alarms for several score
+thresholds. The suggested threshold misses as few NG images as possible, and then gives as few false
+alarms as possible. With few validation images, treat it as a starting point.
+
 #### Tiles for large photos
 Images are resized to the image size before training, so a small object in a large photo can become
 too small to detect. **Cut large images into tiles** keeps it larger:

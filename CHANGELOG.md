@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Classes...** in the Train tab: train several classes as one or leave classes out, without
+  changing the annotation file. Class groups saved by AlchemyAnnotate can be used directly.
+- Classes can be marked as NG. Validation then also scores the NG / OK verdict per image, with
+  missed NG images and false alarms, and suggests a score threshold.
 - Device choice (Auto, GPU or CPU) in all four tabs. Choosing the GPU gives an error if it can't
   be used, instead of silently using the CPU.
 - Tiles for small objects in large photos. The Train tab can cut training images into

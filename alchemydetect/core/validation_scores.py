@@ -17,6 +17,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from alchemydetect.core.dataset_filter import is_object
+from alchemydetect.core.verdict import count_errors, threshold_options
 
 SCORES_FILENAME = "validation_scores.json"
 PREDICTIONS_FILENAME = "validation_predictions.json"
@@ -24,7 +25,7 @@ REPORT_THRESHOLD = 0.5
 MATCH_IOU = 0.5
 
 
-def score_predictions(ground_truth, predictions, threshold=REPORT_THRESHOLD, match_iou=MATCH_IOU):
+def score_predictions(ground_truth, predictions, threshold=REPORT_THRESHOLD, match_iou=MATCH_IOU, ng_classes=None):
     """Compare predictions with the labels.
 
     Args:
@@ -33,9 +34,11 @@ def score_predictions(ground_truth, predictions, threshold=REPORT_THRESHOLD, mat
             height) and ``score``. Include low scores, AP needs them.
         threshold: Detections below this score do not count, except for AP.
         match_iou: Overlap (intersection over union) needed to count an object as found.
+        ng_classes: Names of the classes that make an image NG, to score the verdict per image.
 
     Returns:
-        JSON-serializable dict with ``classes``, ``total``, ``images`` and the settings used.
+        JSON-serializable dict with ``classes``, ``total``, ``images``, ``verdict`` and the
+        settings used.
         Precision, recall and AP are None where they are undefined, for example the recall of a
         class without any labelled object.
     """
@@ -70,6 +73,7 @@ def score_predictions(ground_truth, predictions, threshold=REPORT_THRESHOLD, mat
         "classes": classes,
         "total": {**_rates(total), **average_precision["total"]},
         "images": images,
+        "verdict": _score_verdict(ground_truth, predictions, ignore_regions, ng_classes, threshold),
     }
 
 
@@ -92,7 +96,51 @@ def format_scores(report):
         f"  Images without objects where something was detected: "
         f"{images['false_alarms']} of {images['without_objects']}"
     )
+    verdict = report["verdict"]
+    if verdict:
+        lines.append(f"--- NG / OK verdict per image (NG classes: {', '.join(verdict['ng_classes'])}) ---")
+        lines.append(_verdict_line(verdict, {**verdict, "threshold": report["threshold"]}))
+        if verdict["options"]:
+            lines.append("  Best choices on these images, fewest missed NG images first:")
+            lines += [_verdict_line(verdict, option) for option in verdict["options"]]
+            lines.append(f"  Suggested threshold: {verdict['suggested_threshold']:.2f}")
+        else:
+            lines.append("  A threshold can only be suggested from both NG and OK validation images")
     return lines
+
+
+def _verdict_line(verdict, errors):
+    return (
+        f"  Threshold {errors['threshold']:.2f}: missed NG {errors['missed_ng']} of {verdict['ng_images']}, "
+        f"false alarms {errors['false_alarms']} of {verdict['ok_images']}"
+    )
+
+
+def _score_verdict(ground_truth, predictions, ignore_regions, ng_classes, threshold):
+    """Score the NG / OK verdict per image, or return None without NG classes."""
+    if not ng_classes:
+        return None
+    ng_ids = {cat["id"] for cat in ground_truth["categories"] if cat["name"] in ng_classes}
+    ng_images = {
+        ann["image_id"] for ann in ground_truth["annotations"] if ann["category_id"] in ng_ids and is_object(ann)
+    }
+    best = {img["id"]: 0.0 for img in ground_truth["images"]}
+    for pred in predictions:
+        if pred["category_id"] in ng_ids and not _ignored(pred, ignore_regions[pred["image_id"]]):
+            best[pred["image_id"]] = max(best[pred["image_id"]], pred["score"])
+    ng_scores = [score for image_id, score in best.items() if image_id in ng_images]
+    ok_scores = [score for image_id, score in best.items() if image_id not in ng_images]
+    missed, false_alarms = count_errors(ng_scores, ok_scores, threshold)
+    options = threshold_options(ng_scores, ok_scores)
+    return {
+        "ng_classes": list(ng_classes),
+        "ng_images": len(ng_scores),
+        "ok_images": len(ok_scores),
+        "missed_ng": missed,
+        "false_alarms": false_alarms,
+        "options": options,
+        "suggested_threshold": options[0]["threshold"] if options else None,
+    }
 
 
 def save_validation(output_dir, ground_truth, predictions, report):
@@ -124,7 +172,7 @@ def _match_image(labels, detections, ignore_regions, match_iou, counts):
         if best is not None and _iou(det["bbox"], best["bbox"]) >= match_iou:
             open_labels.remove(best)
             counts[det["category_id"]]["found"] += 1
-        elif any(_covered(det["bbox"], region["bbox"]) >= 0.5 for region in ignore_regions):
+        elif _ignored(det, ignore_regions):
             continue
         else:
             counts[det["category_id"]]["false"] += 1
@@ -144,6 +192,10 @@ def _iou(a, b):
     inter = _intersection(a, b)
     union = a[2] * a[3] + b[2] * b[3] - inter
     return inter / union if union > 0 else 0.0
+
+
+def _ignored(detection, ignore_regions):
+    return any(_covered(detection["bbox"], region["bbox"]) >= 0.5 for region in ignore_regions)
 
 
 def _covered(box, region):
