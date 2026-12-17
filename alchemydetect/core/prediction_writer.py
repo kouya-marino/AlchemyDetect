@@ -14,6 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .verdict import ng_detections
+
 EXIF_ORIENTATION_TAG = 274
 CSV_COLUMNS = ["file_name", "width", "height", "class", "score", "x1", "y1", "x2", "y2"]
 
@@ -109,7 +111,7 @@ def encode_mask(mask):
     return {"size": [int(v) for v in rle["size"]], "counts": rle["counts"].decode("ascii")}
 
 
-def build_predictions(results, class_names=None, model="", threshold=None):
+def build_predictions(results, class_names=None, model="", threshold=None, ng_classes=None):
     """Build a COCO dict from the results of one run.
 
     Args:
@@ -118,6 +120,7 @@ def build_predictions(results, class_names=None, model="", threshold=None):
         class_names: All model classes in class index order. Missing names become "class_<index>".
         model: Model file name, stored for reference.
         threshold: Score threshold used for the run, stored for reference.
+        ng_classes: Names of the classes that make an image NG. Each image then gets a ``verdict``.
 
     Raises:
         PredictionSaveError: if two images share a file name, or an image changed or
@@ -157,9 +160,18 @@ def build_predictions(results, class_names=None, model="", threshold=None):
 
     names = list(class_names or [])
     names += [f"class_{i}" for i in range(len(names), num_classes)]
+    if ng_classes:
+        found = {image["id"]: ([], []) for image in images}
+        for annotation in annotations:
+            found[annotation["image_id"]][0].append(names[annotation["category_id"] - 1])
+            found[annotation["image_id"]][1].append(annotation["score"])
+        for image in images:
+            image["verdict"] = "NG" if ng_detections(*found[image["id"]], ng_classes, threshold or 0) else "OK"
     info = {"description": "AlchemyDetect predictions", "model": model}
     if threshold is not None:
         info["score_threshold"] = threshold
+    if ng_classes:
+        info["ng_classes"] = list(ng_classes)
     return {
         "info": info,
         "images": images,
@@ -186,14 +198,18 @@ def _write_csv(predictions, output_path):
 
     with open(output_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(CSV_COLUMNS)
+        verdicts = any("verdict" in image for image in predictions["images"])
+        writer.writerow(CSV_COLUMNS + ["verdict"] * verdicts)
         for image in predictions["images"]:
             start = [image["file_name"], image["width"], image["height"]]
+            end = [image["verdict"]] if verdicts else []
             for annotation in by_image.get(image["id"], []):
                 x, y, w, h = annotation["bbox"]
-                writer.writerow(start + [names[annotation["category_id"]], annotation["score"], x, y, x + w, y + h])
+                writer.writerow(
+                    start + [names[annotation["category_id"]], annotation["score"], x, y, x + w, y + h] + end
+                )
             if image["id"] not in by_image:
-                writer.writerow(start + [""] * (len(CSV_COLUMNS) - len(start)))
+                writer.writerow(start + [""] * (len(CSV_COLUMNS) - len(start)) + end)
 
 
 def _check_unique_names(paths):

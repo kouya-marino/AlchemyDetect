@@ -10,6 +10,7 @@ and ``_finish_run()`` when it ends, so the results can be saved with the setting
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -23,6 +24,10 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from alchemydetect.core.model_info import read_model_info
+from alchemydetect.core.verdict import ng_detections
+
+from .class_dialog import NgClassDialog
 from .image_viewer import ImageViewer
 
 
@@ -43,6 +48,28 @@ class ResultsViewerMixin:
 
         right_panel = QWidget()
         right_layout = QVBoxLayout(right_panel)
+
+        self._ng_classes = []  # of the loaded model; empty: no verdict
+        self._results_are_current = False  # whether the results come from the loaded model
+        self._suggested_threshold = None
+        self._failed_images = 0
+
+        verdict_row = QHBoxLayout()
+        self._verdict_label = QLabel("")
+        verdict_row.addWidget(self._verdict_label)
+        self._reason_label = QLabel("")
+        self._reason_label.setWordWrap(True)
+        verdict_row.addWidget(self._reason_label, stretch=1)
+        self._ng_btn = QPushButton("NG Classes...")
+        self._ng_btn.setToolTip("Choose which classes make an image NG")
+        self._ng_btn.setEnabled(False)
+        self._ng_btn.clicked.connect(self._on_choose_ng_classes)
+        verdict_row.addWidget(self._ng_btn)
+        right_layout.addLayout(verdict_row)
+
+        self._summary_label = QLabel("")
+        self._summary_label.setWordWrap(True)
+        right_layout.addWidget(self._summary_label)
 
         self._info_label = QLabel("")
         right_layout.addWidget(self._info_label)
@@ -91,16 +118,94 @@ class ResultsViewerMixin:
         splitter.setSizes([700, 300])
         return splitter
 
+    def _build_suggested_button(self):
+        """Button next to the threshold, shown if validation suggested a value for the model."""
+        self._suggested_btn = QPushButton("")
+        self._suggested_btn.setToolTip("The threshold that gave the best NG / OK verdict on the validation images")
+        self._suggested_btn.setVisible(False)
+        self._suggested_btn.clicked.connect(lambda: self._threshold_spin.setValue(self._suggested_threshold))
+        return self._suggested_btn
+
+    def _load_verdict_settings(self, model_path):
+        """Read the NG classes and suggested threshold saved with a model. Call after loading its classes."""
+        self._results_are_current = False
+        info = read_model_info(Path(model_path).parent)
+        self._ng_classes = [name for name in info.get("ng_classes") or [] if name in self._class_names]
+        self._suggested_threshold = info.get("suggested_threshold")
+        self._suggested_btn.setVisible(self._suggested_threshold is not None)
+        if self._suggested_threshold is not None:
+            self._suggested_btn.setText(f"Use suggested {self._suggested_threshold:.2f}")
+        self._ng_btn.setEnabled(bool(self._class_names))
+
+    def _on_choose_ng_classes(self):
+        dialog = NgClassDialog(self._class_names, self._ng_classes, self)
+        if dialog.exec():
+            self._ng_classes = dialog.ng_classes()
+            if self._results_are_current:
+                self._run_info["ng_classes"] = list(self._ng_classes)
+                if self._results:
+                    self._show_result(self._current_idx)
+                self._update_summary()
+
+    def _ng_detections(self, instances):
+        """Indices of the detections that make an image NG, with the settings of the run."""
+        names = [self._class_name(cls) for cls in instances.pred_classes.tolist()]
+        return ng_detections(
+            names, instances.scores.tolist(), self._run_info["ng_classes"], self._run_info["threshold"]
+        )
+
+    def _class_name(self, class_index):
+        names = self._run_info["class_names"]
+        if 0 <= class_index < len(names):
+            return names[class_index]
+        return str(class_index) if class_index >= 0 else "?"
+
+    def _show_verdict(self, instances):
+        """Show the verdict of one image. Returns the detections that caused it."""
+        if not self._run_info["ng_classes"]:
+            self._verdict_label.setText("")
+            self._verdict_label.setStyleSheet("")
+            self._reason_label.setText("")
+            return []
+        hits = self._ng_detections(instances)
+        color, text = ("#c62828", "NG") if hits else ("#2e7d32", "OK")
+        self._verdict_label.setText(text)
+        self._verdict_label.setStyleSheet(
+            f"background: {color}; color: white; font-size: 20px; font-weight: bold; padding: 4px 14px;"
+        )
+        reasons = [f"{self._class_name(int(instances.pred_classes[i]))} {float(instances.scores[i]):.2f}" for i in hits]
+        self._reason_label.setText(", ".join(reasons[:5]) + (f" and {len(hits) - 5} more" if len(hits) > 5 else ""))
+        return hits
+
+    def _update_summary(self):
+        """Show the totals of the run. Failed images are listed, so that they can't be taken for OK."""
+        parts = []
+        if self._run_info["ng_classes"] and self._results:
+            ng = sum(bool(self._ng_detections(instances)) for _, instances, *_ in self._results)
+            parts.append(f"{ng} NG, {len(self._results) - ng} OK")
+        if self._failed_images:
+            parts.append(f"{self._failed_images} failed without a verdict, see the log")
+        self._summary_label.setText(" | ".join(parts))
+        self._summary_label.setStyleSheet("color: #c62828; font-weight: bold;" if self._failed_images else "")
+
     def _start_run(self, model_path, threshold):
         """Remember the settings of this run; the tab may load another model before saving."""
         self._run_info = {
             "model": Path(model_path).name,
             "threshold": round(threshold, 4),
             "class_names": list(self._class_names),
+            "ng_classes": list(self._ng_classes),
         }
+        self._results_are_current = True
         self._save_btn.setEnabled(False)
+        self._failed_images = 0
+        self._verdict_label.setText("")
+        self._verdict_label.setStyleSheet("")
+        self._reason_label.setText("")
+        self._summary_label.setText("")
 
     def _finish_run(self):
+        self._update_summary()
         self._save_btn.setEnabled(bool(self._results))
 
     def _on_save_predictions(self):
@@ -156,13 +261,11 @@ class ResultsViewerMixin:
         boxes = instances.pred_boxes.tensor.numpy() if instances.has("pred_boxes") else []
         scores = instances.scores.numpy() if instances.has("scores") else []
         classes = instances.pred_classes.numpy() if instances.has("pred_classes") else []
+        hits = set(self._show_verdict(instances))
 
         for i in range(len(instances)):
             cls_id = int(classes[i]) if i < len(classes) else -1
-            if self._class_names and 0 <= cls_id < len(self._class_names):
-                cls_text = self._class_names[cls_id]
-            else:
-                cls_text = str(cls_id) if cls_id >= 0 else "?"
+            cls_text = self._class_name(cls_id)
             score_text = f"{scores[i]:.3f}" if i < len(scores) else "?"
             bbox_text = ""
             if i < len(boxes):
@@ -172,6 +275,9 @@ class ResultsViewerMixin:
             self._table.setItem(i, 0, QTableWidgetItem(cls_text))
             self._table.setItem(i, 1, QTableWidgetItem(score_text))
             self._table.setItem(i, 2, QTableWidgetItem(bbox_text))
+            if i in hits:
+                for column in range(3):
+                    self._table.item(i, column).setForeground(QColor("#c62828"))
 
         self._update_nav()
 

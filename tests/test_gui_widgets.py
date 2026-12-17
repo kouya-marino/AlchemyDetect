@@ -294,6 +294,96 @@ def test_train_tab_class_rules(temp_dir, monkeypatch):
     assert tab._class_rules is None
 
 
+def _instances(classes, scores):
+    import torch
+    from detectron2.structures import Boxes, Instances
+
+    instances = Instances((50, 50))
+    instances.pred_boxes = Boxes(torch.tensor([[1.0, 1.0, 9.0, 9.0]] * len(classes)).reshape(-1, 4))
+    instances.scores = torch.tensor(scores)
+    instances.pred_classes = torch.tensor(classes, dtype=torch.int64)
+    return instances
+
+
+def test_verdict_in_the_inference_tab(temp_dir, monkeypatch):
+    from alchemydetect.core.model_info import update_model_info, write_model_info
+    from alchemydetect.gui import inference_tab, results_viewer
+
+    weights, config = os.path.join(temp_dir, "model_final.pth"), os.path.join(temp_dir, "config.yaml")
+    with open(os.path.join(temp_dir, "class_names.json"), "w") as f:
+        json.dump(["hole", "knot"], f)
+    write_model_info(temp_dir, ng_classes=["hole"])
+    update_model_info(temp_dir, suggested_threshold=0.35)
+    monkeypatch.setattr(inference_tab, "load_model_dialog", lambda parent: (config, weights))
+    tab = inference_tab.InferenceTab()
+    tab._on_load_model()
+    assert not tab._suggested_btn.isHidden()
+    tab._suggested_btn.click()
+    assert tab._threshold_spin.value() == 0.35
+
+    image = np.zeros((50, 50, 3), np.uint8)
+    tab._start_run(weights, 0.35)
+    tab._on_result("a.jpg", _instances([1, 0, 0], [0.9, 0.5, 0.8]), image, 1.0)
+    tab._on_result("b.jpg", _instances([1], [0.9]), image, 1.0)
+    tab._on_error("Error on c.jpg")
+    tab._finish_run()
+    assert tab._verdict_label.text() == "NG" and tab._reason_label.text() == "hole 0.80, hole 0.50"
+    assert "1 NG, 1 OK" in tab._summary_label.text() and "1 failed without a verdict" in tab._summary_label.text()
+    tab._show_result(1)
+    assert tab._verdict_label.text() == "OK" and tab._reason_label.text() == ""
+
+    class Dialog:
+        def __init__(self, *args):
+            pass
+
+        def exec(self):
+            return True
+
+        def ng_classes(self):
+            return ["knot"]
+
+    monkeypatch.setattr(results_viewer, "NgClassDialog", Dialog)
+    tab._on_choose_ng_classes()
+    assert tab._verdict_label.text() == "NG" and "2 NG, 0 OK" in tab._summary_label.text()
+
+    # Results on screen keep the settings of their run when another model is loaded.
+    other = os.path.join(temp_dir, "other")
+    os.makedirs(other)
+    with open(os.path.join(other, "class_names.json"), "w") as f:
+        json.dump(["cat", "dog"], f)
+    monkeypatch.setattr(inference_tab, "load_model_dialog", lambda parent: (config, os.path.join(other, "m.pth")))
+    tab._on_load_model()
+    tab._show_result(0)
+    assert tab._verdict_label.text() == "NG" and tab._reason_label.text() == "knot 0.90"
+    tab._on_choose_ng_classes()
+    assert tab._reason_label.text() == "knot 0.90"
+
+
+def test_no_verdict_without_ng_classes(temp_dir, monkeypatch):
+    from alchemydetect.gui import inference_tab
+
+    weights = os.path.join(temp_dir, "model_final.pth")
+    monkeypatch.setattr(inference_tab, "load_model_dialog", lambda parent: ("config.yaml", weights))
+    tab = inference_tab.InferenceTab()
+    tab._on_load_model()
+    tab._start_run(weights, 0.5)
+    tab._on_result("a.jpg", _instances([0], [0.9]), np.zeros((50, 50, 3), np.uint8), 1.0)
+    tab._finish_run()
+    assert tab._verdict_label.text() == tab._summary_label.text() == ""
+    assert tab._suggested_btn.isHidden() and not tab._ng_btn.isEnabled()
+
+
+def test_ng_class_dialog():
+    from PyQt6.QtCore import Qt
+
+    from alchemydetect.gui.class_dialog import NgClassDialog
+
+    dialog = NgClassDialog(["hole", "knot"], ["hole"])
+    assert dialog.ng_classes() == ["hole"]
+    dialog._list.item(1).setCheckState(Qt.CheckState.Checked)
+    assert dialog.ng_classes() == ["hole", "knot"]
+
+
 def test_export_tab():
     from alchemydetect.core.exporter import is_onnxruntime_available
     from alchemydetect.gui.export_tab import ExportTab

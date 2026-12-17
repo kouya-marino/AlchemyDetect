@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- NG / OK verdict per image in the Inference and Deploy tabs, with the detections that caused it
+  and totals for a folder. The NG classes and the suggested threshold come with the model, and
+  the NG classes can be changed there. Saved predictions include the verdict.
 - **Classes...** in the Train tab: train several classes as one or leave classes out, without
   changing the annotation file. Class groups saved by AlchemyAnnotate can be used directly.
 - Classes can be marked as NG. Validation then also scores the NG / OK verdict per image, with

@@ -122,12 +122,24 @@ Your annotation files are never changed. The prepared copies are saved in the ou
 5. Browse results using the navigation buttons
 6. Optional: click **Save Predictions...** (see below)
 
+### NG / OK verdict
+If the model has NG classes (see **Classes...** in the Train tab), each image gets a verdict:
+
+- **NG** if a class marked NG is detected with a score above the threshold, otherwise **OK**. The
+  detections that caused an NG are named next to it and red in the table.
+- **NG Classes...** changes which classes count. **Use suggested** sets the threshold that worked best
+  on the validation images.
+- For a folder, the totals are shown. Images that could not be checked are counted separately and get
+  no verdict.
+
 ### Saving predictions
 **Save Predictions...** in the Inference and Deploy tabs saves all results of the last run:
 
 - **COCO JSON**: a complete COCO file with a `score` per annotation. AlchemyAnnotate can import
   it as draft annotations. Masks are included when the model predicts them.
 - **CSV**: one row per detection with class, score and box corners, in pixels.
+
+With NG classes, both contain the verdict of each image.
 
 Images without detections are included in both. Boxes and masks are written for the image as
 stored on disk, so they fit your original annotations even when a photo has an EXIF rotation.
