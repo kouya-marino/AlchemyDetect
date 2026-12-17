@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-17
+
 ### Added
 - NanoDet-Plus models for small devices, in four versions, for boxes. No extra install is needed:
   the model code is included, under its own Apache-2.0 license (`third_party/nanodet`).
