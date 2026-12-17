@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Save Predictions** in the Inference and Deploy tabs: writes the results of a run as a
+  complete COCO JSON file (with scores, and masks when available) or as CSV. Images without
+  detections are included, and boxes fit the image as stored, also for rotated photos.
+
 ## [0.5.1] - 2026-06-01
 
 ### Changed
