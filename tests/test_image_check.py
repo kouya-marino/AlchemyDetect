@@ -32,6 +32,7 @@ def test_the_size_cannot_tell(tmp_path, orientation, size):
     problems = _check(tmp_path, stored=size, orientation=orientation, labelled=size)
     assert problems.error_message() is None
     assert "1 photos" in problems.question() and "a.jpg" in problems.question()
+    assert "Export Training Data" in problems.question()
 
 
 def test_other_problems(tmp_path):

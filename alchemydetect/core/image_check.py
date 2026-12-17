@@ -10,6 +10,12 @@ from pathlib import Path
 
 ORIENTATION_TAG = 274
 
+# The copies show the photo as it is stored, which is what these labels were made on.
+_USE_COPIES = (
+    "Train on copies without the tag. In AlchemyAnnotate, use File > Export Training Data... with "
+    '"Copy the photos" ticked'
+)
+
 
 @dataclass
 class ImageProblems:
@@ -28,8 +34,7 @@ class ImageProblems:
             (self.unreadable, "{} image files can't be read"),
             (
                 self.turned,
-                "{} photos have a rotation tag, but their labels were made without applying it. Save the photos "
-                "turned and without the tag, for example with the training export of AlchemyAnnotate",
+                "{} photos have a rotation tag, but their labels were made without applying it. " + _USE_COPIES,
             ),
             (self.wrong_size, "{} images have another size than the annotation file says"),
         ]
@@ -44,7 +49,8 @@ class ImageProblems:
             f"{len(self.unclear)} photos have a tag that turns them upside down or mirrors them: "
             f"{_examples(self.unclear)}\n\nTraining applies this tag. If the labels were made in a program that "
             "ignores it, the boxes are in the wrong place, and the model learns from wrong examples.\n\n"
-            "Do the labels fit the photos as a normal image viewer shows them?"
+            "Do the labels fit the photos as a normal image viewer shows them?\n\n"
+            f"If not: {_USE_COPIES}."
         )
 
 
