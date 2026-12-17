@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Image Size** in the Train tab: the short side that images are resized to, for training and
+  inference. The default stays 800.
 - Validation scores after training: objects found, missed and falsely detected, precision,
   recall and average precision per class, and the number of images with missed objects or
   false alarms. A validation set had no effect before.
@@ -19,6 +21,7 @@ All notable changes to this project will be documented in this file.
   detections are included, and boxes fit the image as stored, also for rotated photos.
 
 ### Changed
+- Training on Linux loads images in worker processes, which is faster with large photos.
 - CI: PyTorch and torchvision are installed from the version ranges in
   `requirements.txt`. The newest release broke the Detectron2 import.
 

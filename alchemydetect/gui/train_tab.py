@@ -188,6 +188,18 @@ class TrainTab(QWidget):
         self._batch_spin.setValue(2)
         hp_layout.addWidget(self._batch_spin)
 
+        hp_layout.addWidget(QLabel("Image Size:"))
+        self._image_size_spin = QSpinBox()
+        self._image_size_spin.setRange(320, 4000)
+        self._image_size_spin.setValue(800)
+        self._image_size_spin.setSingleStep(100)
+        self._image_size_spin.setToolTip(
+            "Short side in pixels that images are resized to, for training and inference.\n"
+            "Larger sizes help with small objects in large photos, but need more GPU memory and time.\n"
+            "If the GPU runs out of memory, use a smaller batch size."
+        )
+        hp_layout.addWidget(self._image_size_spin)
+
         config_row.addWidget(hp_group)
         main_layout.addLayout(config_row)
 
@@ -363,7 +375,8 @@ class TrainTab(QWidget):
         lr = self._lr_spin.value()
         iters = self._iter_spin.value()
         batch = self._batch_spin.value()
-        self._log_viewer.append_log(f"  LR: {lr} | Iterations: {iters} | Batch: {batch}")
+        image_size = self._image_size_spin.value()
+        self._log_viewer.append_log(f"  LR: {lr} | Iterations: {iters} | Batch: {batch} | Image size: {image_size}")
         self._log_viewer.append_log("")
 
         try:
@@ -379,6 +392,7 @@ class TrainTab(QWidget):
                 batch_size=self._batch_spin.value(),
                 val_images_dir=val_images,
                 val_json=val_json,
+                image_size=image_size,
             )
         except Exception as e:
             QMessageBox.critical(self, "Config Error", str(e))
