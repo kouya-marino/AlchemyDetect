@@ -41,6 +41,9 @@ def test_reporter_stops_the_process():
     assert messages[0]["type"] == "log"
 
 
+NO_CHECKS = types.SimpleNamespace(after_iteration=lambda iteration, save: None)
+
+
 def _rfdetr_job(temp_dir):
     for name in ("a.png", "b.png"):
         cv2.imwrite(os.path.join(temp_dir, name), np.zeros((30, 60, 3), np.uint8))
@@ -175,7 +178,7 @@ def test_yolo_stops_at_the_requested_iteration():
     messages = []
     reporter = TrainReporter(types.SimpleNamespace(put=messages.append), types.SimpleNamespace(is_set=lambda: False))
     job = TrainJob("YOLO26 (Nano)", "", "", "", max_iter=40, batch_size=2)
-    on_batch = ultralytics_backend._make_callbacks(job, reporter)["on_train_batch_end"]
+    on_batch = ultralytics_backend._make_callbacks(job, reporter, NO_CHECKS)["on_train_batch_end"]
     trainer = types.SimpleNamespace(loss=3.0, stop=False)
     for _ in range(39):
         on_batch(trainer)
@@ -227,7 +230,8 @@ def test_nanodet_trains_and_loads_again(tmp_path, monkeypatch):
     job.image_size, job.batch_size, job.max_iter, job.output_dir = 64, 2, 2, str(tmp_path)
     reporter = TrainReporter(types.SimpleNamespace(put=lambda m: None), types.SimpleNamespace(is_set=lambda: False))
 
-    detect = nanodet_backend.train(job, reporter)
+    nanodet_backend.train(job, reporter, NO_CHECKS)
+    detect = nanodet_backend.load_detector(str(tmp_path / "model_final.pth"), 0.05, "cpu")
     image = np.random.default_rng(0).integers(0, 255, (30, 60, 3), dtype=np.uint8)
     instances = detect(image)
     assert instances.image_size == (30, 60)

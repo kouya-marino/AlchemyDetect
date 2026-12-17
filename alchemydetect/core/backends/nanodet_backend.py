@@ -37,7 +37,7 @@ def missing_packages():
     return None  # everything is included
 
 
-def train(job, reporter):
+def train(job, reporter, checks):
     import torch
 
     from alchemydetect.third_party.nanodet import NanoDetPlus
@@ -54,6 +54,11 @@ def train(job, reporter):
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=job.lr, weight_decay=_WEIGHT_DECAY)
     average = {name: value.detach().clone() for name, value in model.state_dict().items()}
+
+    def save(path):
+        settings = {"width": width, "num_classes": num_classes, "image_size": job.image_size}
+        torch.save({"state_dict": average, **settings}, path)
+
     reporter.log("Weights loaded. Starting training...")
     reporter.status("running")
     for iteration, batch in enumerate(_batches(dataset, job)):
@@ -69,16 +74,8 @@ def train(job, reporter):
         _update_average(average, model, iteration)
         if (iteration + 1) % REPORT_PERIOD == 0:
             reporter.metrics(iteration + 1, loss.item())
-
-    checkpoint = {
-        "state_dict": average,
-        "width": width,
-        "num_classes": num_classes,
-        "image_size": job.image_size,
-    }
-    weights = Path(job.output_dir) / WEIGHTS_FILENAME
-    torch.save(checkpoint, weights)
-    return load_detector(str(weights), 0.05, job.device)
+        checks.after_iteration(iteration + 1, save)
+    save(str(Path(job.output_dir) / WEIGHTS_FILENAME))
 
 
 def learning_rate_factor(iteration, max_iter):

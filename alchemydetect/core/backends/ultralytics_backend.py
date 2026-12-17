@@ -20,9 +20,6 @@ from .yolo_files import cache_dir, download_weights, write_dataset
 WEIGHTS_FILENAME = "model_final.pth"
 WEIGHTS_URL = "https://github.com/ultralytics/assets/releases/download/v8.4.0/{}.pt"
 
-# Same floor as Detectron2, so that validation scores of both can be compared.
-MIN_SCORE = 0.05
-
 
 def missing_packages():
     if find_spec("ultralytics"):
@@ -53,13 +50,11 @@ def _import_yolo():
     return YOLO
 
 
-def train(job, reporter):
+def train(job, reporter, checks):
     YOLO = _import_yolo()
     reporter.log("YOLO26 uses Ultralytics, which is licensed under AGPL-3.0: https://ultralytics.com/license")
 
-    work_dir = Path(job.output_dir).resolve() / "yolo"
-    if work_dir.exists():
-        shutil.rmtree(work_dir)
+    work_dir = job.work_dir
     entry = get_entry(job.model_name)
     num_images, data_file = write_dataset(
         job, work_dir / "dataset", _join_polygons if entry["task"] == "instance_segmentation" else None
@@ -68,7 +63,7 @@ def train(job, reporter):
     reporter.log("Downloading pretrained weights if needed...")
     reporter.status("downloading")
     model = YOLO(str(download_weights(WEIGHTS_URL.format(entry["variant"]))))
-    for event, callback in _make_callbacks(job, reporter).items():
+    for event, callback in _make_callbacks(job, reporter, checks).items():
         model.add_callback(event, callback)
     reporter.log("Weights loaded. Starting training...")
     model.train(
@@ -94,8 +89,6 @@ def train(job, reporter):
     # The averaged weights of the last iteration. "best.pt" is chosen by a validation score.
     weights = Path(job.output_dir) / WEIGHTS_FILENAME
     shutil.copyfile(work_dir / "run" / "weights" / "last.pt", weights)
-    shutil.rmtree(work_dir)
-    return load_detector(str(weights), MIN_SCORE, job.device)
 
 
 def load_detector(weights_path, threshold, device, config_path=None):
@@ -146,7 +139,7 @@ def _join_polygons(polygons):
     return [float(v) for part in merge_multi_segment(polygons) for point in part for v in point]
 
 
-def _make_callbacks(job, reporter):
+def _make_callbacks(job, reporter, checks):
     done = 0
 
     def on_train_start(trainer):
@@ -160,5 +153,11 @@ def _make_callbacks(job, reporter):
             reporter.metrics(done, float(trainer.loss) / job.batch_size)
         if done >= job.max_iter:
             trainer.stop = True
+
+        def save(path):
+            trainer.save_model()
+            shutil.copyfile(trainer.last, path)
+
+        checks.after_iteration(done, save)
 
     return {"on_train_start": on_train_start, "on_train_batch_end": on_train_batch_end}

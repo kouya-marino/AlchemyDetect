@@ -265,6 +265,36 @@ class TrainTab(QWidget):
         config_row.addWidget(hp_group)
         main_layout.addLayout(config_row)
 
+        # --- Checks during training ---
+        checks_row = QHBoxLayout()
+        self._keep_best_check = QCheckBox("Keep the best model")
+        self._keep_best_check.setToolTip(
+            "Scores the model on the validation images during training, and keeps the best one instead of the last.\n"
+            "Its validation scores then look a little better than on new images, because it was chosen by them."
+        )
+        checks_row.addWidget(self._keep_best_check)
+        self._early_stop_check = QCheckBox("Stop early after")
+        self._early_stop_check.setToolTip("Ends the training when the validation scores stop improving")
+        checks_row.addWidget(self._early_stop_check)
+        self._patience_spin = QSpinBox()
+        self._patience_spin.setRange(1, 100)
+        self._patience_spin.setValue(5)
+        self._patience_spin.setSuffix(" checks without improvement")
+        checks_row.addWidget(self._patience_spin)
+        checks_row.addWidget(QLabel("Check every:"))
+        self._check_period_spin = QSpinBox()
+        self._check_period_spin.setRange(10, 100000)
+        self._check_period_spin.setValue(200)
+        self._check_period_spin.setSingleStep(50)
+        self._check_period_spin.setSuffix(" iterations")
+        self._check_period_spin.setToolTip("Each check takes as long as detecting on all validation images")
+        checks_row.addWidget(self._check_period_spin)
+        checks_row.addStretch(1)
+        main_layout.addLayout(checks_row)
+        for box in (self._keep_best_check, self._early_stop_check):
+            box.toggled.connect(self._update_check_controls)
+        self._update_check_controls()
+
         # --- Output directory ---
         out_row = QHBoxLayout()
         out_row.addWidget(QLabel("Output Dir:"))
@@ -356,6 +386,13 @@ class TrainTab(QWidget):
         self._license_label.setText(f"License: {model.get('license')}, different from AlchemyDetect's")
         self._license_label.setVisible("license" in model)
 
+    def _update_check_controls(self):
+        self._patience_spin.setEnabled(self._early_stop_check.isChecked())
+        self._check_period_spin.setEnabled(self._checks_wanted())
+
+    def _checks_wanted(self):
+        return self._keep_best_check.isChecked() or self._early_stop_check.isChecked()
+
     def _update_split_controls(self, split):
         """Use either the split settings or the separate validation files."""
         for widget in self._split_widgets:
@@ -426,6 +463,14 @@ class TrainTab(QWidget):
         val_images = self._val_images_edit.text().strip() or None
         val_json = self._val_json_edit.text().strip() or None
         split = self._split_check.isChecked()
+        if self._checks_wanted() and not (split or val_json):
+            QMessageBox.warning(
+                self,
+                "Missing Fields",
+                "Keeping the best model and stopping early need validation images. Choose validation files, or "
+                "split validation images from the training images.",
+            )
+            return
         if not split and (val_images or val_json):
             if not (val_images and val_json):
                 QMessageBox.warning(self, "Missing Fields", "Validation needs both Val Images and Val JSON.")
@@ -496,6 +541,14 @@ class TrainTab(QWidget):
         iters = self._iter_spin.value()
         batch = self._batch_spin.value()
         self._log_viewer.append_log(f"  LR: {lr} | Iterations: {iters} | Batch: {batch} | Image size: {image_size}")
+        if self._checks_wanted():
+            goals = ["keep the best model"] * self._keep_best_check.isChecked()
+            goals += [
+                f"stop after {self._patience_spin.value()} without improvement"
+            ] * self._early_stop_check.isChecked()
+            self._log_viewer.append_log(
+                f"  Check every {self._check_period_spin.value()} iterations: {', '.join(goals)}"
+            )
         tiling = None
         if self._tiles_check.isChecked():
             tiling = TileSettings(
@@ -524,6 +577,9 @@ class TrainTab(QWidget):
             tiling=tiling,
             device=self._device_combo.currentData(),
             ng_classes=ng_classes,
+            check_period=self._check_period_spin.value() if self._checks_wanted() else 0,
+            keep_best=self._keep_best_check.isChecked(),
+            patience=self._patience_spin.value() if self._early_stop_check.isChecked() else 0,
         )
         try:
             self._train_process.start(job)

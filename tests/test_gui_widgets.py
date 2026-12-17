@@ -412,6 +412,35 @@ def test_train_tab_asks_about_photos_with_a_rotation_tag(temp_dir, monkeypatch):
     assert "not found: 7.jpg" in asked.pop() and len(started) == 1
 
 
+def test_train_tab_best_model_and_early_stop(temp_dir, monkeypatch):
+    from alchemydetect.gui import train_tab
+
+    tab = train_tab.TrainTab()
+    started, warnings = [], []
+    monkeypatch.setattr(train_tab.QMessageBox, "warning", lambda parent, title, text: warnings.append(text))
+    monkeypatch.setattr(tab._train_process, "start", lambda *args: started.append(args[0]))
+    tab._train_images_edit.setText(temp_dir)
+    tab._train_json_edit.setText(_split_dataset(temp_dir))
+    tab._output_dir_edit.setText(os.path.join(temp_dir, "out"))
+    assert not tab._check_period_spin.isEnabled() and not tab._patience_spin.isEnabled()
+    tab._early_stop_check.setChecked(True)
+    tab._keep_best_check.setChecked(True)
+    tab._patience_spin.setValue(3)
+    tab._check_period_spin.setValue(50)
+    tab._on_start()
+    assert "need validation images" in warnings[0] and not started
+    tab._split_check.setChecked(True)
+    tab._on_start()
+    tab._poll_timer.stop()
+    assert (started[0].check_period, started[0].patience, started[0].keep_best) == (50, 3, True)
+
+    tab._keep_best_check.setChecked(False)
+    tab._early_stop_check.setChecked(False)
+    tab._on_start()
+    tab._poll_timer.stop()
+    assert (started[1].check_period, started[1].patience, started[1].keep_best) == (0, 0, False)
+
+
 def test_train_tab_model_defaults_and_checks(temp_dir, monkeypatch):
     from alchemydetect.core.backends import rfdetr_backend
     from alchemydetect.gui import train_tab

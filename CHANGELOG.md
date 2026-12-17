@@ -5,10 +5,16 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Keep the best model** in the Train tab: the model is scored on the validation images during
+  training, and the best one is kept instead of the last. **Stop early** ends the training when
+  the scores stop improving. Both work for every model type, also with tiles.
 - The Train tab checks all images before training. Missing or unreadable files, wrong sizes, and
   photos whose labels were made without applying the rotation tag of the camera give a clear
   message. For photos that are tagged as upside down or mirrored, it asks whether the labels fit:
   the size can't show it, and the model would silently learn from misplaced boxes.
+
+### Changed
+- Detectron2 trainings no longer save the model five times along the way, which took up to 2 GB.
 
 ## [0.10.0] - 2026-12-17
 

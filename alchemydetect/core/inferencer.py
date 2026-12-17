@@ -1,9 +1,7 @@
 """Inference wrapper around Detectron2's DefaultPredictor."""
 
-import torch
 from detectron2.config import get_cfg
 from detectron2.data import MetadataCatalog
-from detectron2.data import transforms as T
 from detectron2.engine import DefaultPredictor
 from detectron2.utils.visualizer import ColorMode, Visualizer
 
@@ -35,24 +33,6 @@ def load_predictor(config_yaml_path, weights_path, threshold=0.5, device=None):
 
     predictor = DefaultPredictor(cfg)
     return predictor, cfg
-
-
-def make_detector(model, cfg):
-    """Return a function from a BGR image to Detectron2 Instances on the CPU.
-
-    Prepares the image like DefaultPredictor, but uses a model that is already loaded.
-    """
-    resize = T.ResizeShortestEdge([cfg.INPUT.MIN_SIZE_TEST, cfg.INPUT.MIN_SIZE_TEST], cfg.INPUT.MAX_SIZE_TEST)
-
-    def detect(image_bgr):
-        height, width = image_bgr.shape[:2]
-        image = image_bgr[:, :, ::-1] if cfg.INPUT.FORMAT == "RGB" else image_bgr
-        image = resize.get_transform(image).apply_image(image)
-        tensor = torch.as_tensor(image.astype("float32").transpose(2, 0, 1))
-        with torch.no_grad():
-            return model([{"image": tensor, "height": height, "width": width}])[0]["instances"].to("cpu")
-
-    return detect
 
 
 def visualize_predictions(image_bgr, instances, metadata=None):

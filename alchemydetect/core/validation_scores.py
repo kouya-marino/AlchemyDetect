@@ -24,6 +24,9 @@ PREDICTIONS_FILENAME = "validation_predictions.json"
 REPORT_THRESHOLD = 0.5
 MATCH_IOU = 0.5
 
+# Detections below this score are never reported, so that the scores of all backends can be compared.
+MIN_SCORE = 0.05
+
 
 def score_predictions(ground_truth, predictions, threshold=REPORT_THRESHOLD, match_iou=MATCH_IOU, ng_classes=None):
     """Compare predictions with the labels.

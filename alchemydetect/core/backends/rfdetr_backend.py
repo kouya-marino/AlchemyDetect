@@ -14,9 +14,6 @@ from alchemydetect.core.train_job import REPORT_PERIOD
 
 WEIGHTS_FILENAME = "model_final.pth"
 
-# Same floor as Detectron2, so that validation scores of both can be compared.
-MIN_SCORE = 0.05
-
 # Training below uses torchvision to resize, which smooths. Inference has to do the same.
 ANTIALIAS = True
 
@@ -47,14 +44,12 @@ def _support_older_torch():
     torch.serialization.safe_globals = safe_globals
 
 
-def train(job, reporter):
+def train(job, reporter, checks):
     _support_older_torch()
     import rfdetr
     import rfdetr.training
 
-    work_dir = Path(job.output_dir) / "rfdetr"
-    if work_dir.exists():
-        shutil.rmtree(work_dir)
+    work_dir = job.work_dir
     num_images, class_names = _write_dataset(job, work_dir / "dataset")
 
     # RF-DETR counts in epochs, but the trainer can stop at an exact number of iterations.
@@ -68,7 +63,7 @@ def train(job, reporter):
     )
 
     original = rfdetr.training.build_trainer
-    callback = _make_callback(reporter)
+    callback = _make_callback(reporter, checks)
     rfdetr.training.build_trainer = lambda *args, **kwargs: original(
         *args,
         **{**kwargs, "max_steps": job.max_iter, "extra_callbacks": [*kwargs.get("extra_callbacks", ()), callback]},
@@ -99,8 +94,6 @@ def train(job, reporter):
     # score, which would make our own validation scores look better than they are.
     weights = Path(job.output_dir) / WEIGHTS_FILENAME
     shutil.copyfile(work_dir / "run" / "last_ema.pth", weights)
-    shutil.rmtree(work_dir)
-    return load_detector(str(weights), MIN_SCORE, job.device)
 
 
 def load_detector(weights_path, threshold, device, config_path=None):
@@ -174,8 +167,9 @@ def _write_dataset(job, dataset_dir):
     return len(coco["images"]), [cat["name"] for cat in categories]
 
 
-def _make_callback(reporter):
+def _make_callback(reporter, checks):
     from pytorch_lightning.callbacks import Callback
+    from rfdetr.training.callbacks.best_model import BestModelCallback
 
     class ReportCallback(Callback):
         """Sends the loss to the GUI and stops when asked to."""
@@ -188,5 +182,13 @@ def _make_callback(reporter):
             if trainer.global_step % REPORT_PERIOD == 0:
                 loss = outputs["loss"] if isinstance(outputs, dict) else outputs
                 reporter.metrics(trainer.global_step, float(loss))
+            checks.after_iteration(trainer.global_step, lambda path: self._save(trainer, pl_module, path))
+
+        @staticmethod
+        def _save(trainer, pl_module, path):
+            best = next(callback for callback in trainer.callbacks if isinstance(callback, BestModelCallback))
+            best._write_ema_checkpoint(
+                trainer, pl_module, best._get_ema_model_state_dict(trainer, pl_module), Path(path)
+            )
 
     return ReportCallback()

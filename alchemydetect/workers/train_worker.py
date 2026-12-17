@@ -8,6 +8,7 @@ and multiprocessing.Event (stop signal).
 import json
 import logging
 import os
+import shutil
 import sys
 import traceback
 from dataclasses import replace
@@ -65,9 +66,9 @@ def run_training(job, reporter):
     from alchemydetect.core.dataset_utils import get_class_names
     from alchemydetect.core.device import describe_device, resolve_device
     from alchemydetect.core.model_catalog import get_entry
+    from alchemydetect.core.model_checks import EarlyStop, ModelChecks
     from alchemydetect.core.model_info import write_model_info
     from alchemydetect.core.tiling import cut_dataset
-    from alchemydetect.core.validation import validate
 
     # Decided here, in the child process, so the GUI process never initializes a CUDA context.
     job = replace(job, device=resolve_device(job.device))
@@ -97,9 +98,16 @@ def run_training(job, reporter):
     backend = get_entry(job.model_name)["backend"]
     write_model_info(job.output_dir, backend, job.model_name, tiling=job.tiling, ng_classes=job.ng_classes)
 
-    detect = get_backend(backend).train(job, reporter)
-    if job.val_json:
-        validate(detect, job, reporter.stop_requested)
+    backend = get_backend(backend)
+    checks = ModelChecks(job, reporter, backend)
+    shutil.rmtree(job.work_dir, ignore_errors=True)
+    try:
+        backend.train(job, reporter, checks)
+    except EarlyStop:
+        checks.stopped_early()
+    finally:
+        shutil.rmtree(job.work_dir, ignore_errors=True)
+    checks.finish()
 
 
 class TrainProcess(SpawnProcess):
