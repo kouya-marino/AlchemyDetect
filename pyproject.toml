@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alchemydetect"
-version = "0.6.0"
-description = "Desktop GUI application for training and running inference with Detectron2 models"
+version = "0.7.0"
+description = "Desktop GUI application for training and running object detection and instance segmentation models"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"

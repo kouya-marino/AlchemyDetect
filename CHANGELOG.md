@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
 ### Added
 - RF-DETR models (Apache-2.0), an optional install with `pip install "alchemydetect[rfdetr]"`:
   four sizes for boxes and six for masks. They work with tiles, validation scores, the NG / OK
