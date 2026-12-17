@@ -4,7 +4,6 @@ Ultralytics is licensed under AGPL-3.0, unlike AlchemyDetect itself. Nothing her
 unless such a model is used.
 """
 
-import json
 import math
 import os
 import shutil
@@ -15,6 +14,8 @@ from pathlib import Path
 
 from alchemydetect.core.model_catalog import get_entry
 from alchemydetect.core.train_job import REPORT_PERIOD
+
+from .yolo_files import cache_dir, download_weights, write_dataset
 
 WEIGHTS_FILENAME = "model_final.pth"
 WEIGHTS_URL = "https://github.com/ultralytics/assets/releases/download/v8.4.0/{}.pt"
@@ -41,7 +42,7 @@ def _import_yolo():
     """
     os.environ["YOLO_OFFLINE"] = "true"
     os.environ["YOLO_AUTOINSTALL"] = "false"
-    os.environ["YOLO_CONFIG_DIR"] = str(_cache_dir())
+    os.environ["YOLO_CONFIG_DIR"] = str(cache_dir())
     from ultralytics import YOLO, settings
 
     off = {
@@ -52,24 +53,6 @@ def _import_yolo():
     return YOLO
 
 
-def _cache_dir():
-    import torch
-
-    path = Path(torch.hub.get_dir()) / "alchemydetect"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def _pretrained_weights(variant):
-    """Download the pretrained weights once and return their path."""
-    import torch
-
-    path = _cache_dir() / f"{variant}.pt"
-    if not path.exists():
-        torch.hub.download_url_to_file(WEIGHTS_URL.format(variant), str(path), progress=False)
-    return path
-
-
 def train(job, reporter):
     YOLO = _import_yolo()
     reporter.log("YOLO26 uses Ultralytics, which is licensed under AGPL-3.0: https://ultralytics.com/license")
@@ -78,11 +61,13 @@ def train(job, reporter):
     if work_dir.exists():
         shutil.rmtree(work_dir)
     entry = get_entry(job.model_name)
-    num_images, data_file = _write_dataset(job, work_dir / "dataset", entry["task"] == "instance_segmentation")
+    num_images, data_file = write_dataset(
+        job, work_dir / "dataset", _join_polygons if entry["task"] == "instance_segmentation" else None
+    )
 
     reporter.log("Downloading pretrained weights if needed...")
     reporter.status("downloading")
-    model = YOLO(str(_pretrained_weights(entry["variant"])))
+    model = YOLO(str(download_weights(WEIGHTS_URL.format(entry["variant"]))))
     for event, callback in _make_callbacks(job, reporter).items():
         model.add_callback(event, callback)
     reporter.log("Weights loaded. Starting training...")
@@ -150,88 +135,6 @@ def _to_instances(result, image_size):
     if result.masks is not None:
         instances.pred_masks = result.masks.data.cpu().bool()
     return instances
-
-
-def _write_dataset(job, dataset_dir, with_masks):
-    """Write the image folder and label files Ultralytics expects.
-
-    Returns:
-        (number of training images, path of the dataset description).
-    """
-    from alchemydetect.core.dataset_filter import is_object
-
-    coco = json.loads(Path(job.train_json).read_text(encoding="utf-8"))
-    categories = sorted(coco["categories"], key=lambda cat: cat["id"])
-    class_index = {cat["id"]: i for i, cat in enumerate(categories)}
-    by_image = {}
-    for ann in coco["annotations"]:
-        if is_object(ann):
-            by_image.setdefault(ann["image_id"], []).append(ann)
-
-    images_dir, labels_dir = dataset_dir / "images" / "train", dataset_dir / "labels" / "train"
-    images_dir.mkdir(parents=True)
-    labels_dir.mkdir(parents=True)
-    files, sample = [], None
-    for number, img in enumerate(coco["images"], start=1):
-        source = Path(job.train_images, img["file_name"]).resolve()
-        target = images_dir / f"{number:06d}{source.suffix.lower()}"  # unique, whatever the folders
-        _link_or_copy(source, target)
-        files.append(str(target))
-        lines = [
-            line
-            for ann in by_image.get(img["id"], [])
-            for line in _label_lines(ann, class_index[ann["category_id"]], img["width"], img["height"], with_masks)
-        ]
-        (labels_dir / f"{number:06d}.txt").write_text("\n".join(lines), encoding="utf-8")
-        if lines and sample is None:
-            sample = str(target)
-
-    # Ultralytics insists on validation images. Its scores are not used, so one image is enough.
-    (dataset_dir / "train.txt").write_text("\n".join(files), encoding="utf-8")
-    (dataset_dir / "val.txt").write_text(sample or files[0], encoding="utf-8")
-    data_file = dataset_dir / "data.yaml"
-    data = {
-        "path": str(dataset_dir),
-        "train": "train.txt",
-        "val": "val.txt",
-        "names": {i: cat["name"] for i, cat in enumerate(categories)},
-    }
-    data_file.write_text(json.dumps(data), encoding="utf-8")  # JSON is valid YAML
-    return len(files), data_file
-
-
-def _link_or_copy(source, target):
-    """Avoid a second copy of the images where the file system allows it."""
-    for link in (os.symlink, os.link):
-        try:
-            return link(source, target)
-        except OSError:
-            continue
-    shutil.copyfile(source, target)
-
-
-def _label_lines(ann, class_index, width, height, with_masks):
-    """Return the label lines of an object: class, then the box or outline relative to the image size.
-
-    Ultralytics skips a whole image if one coordinate is outside of it, so they are clipped.
-    """
-    x, y, w, h = ann["bbox"]
-    left, top, right, bottom = max(x, 0), max(y, 0), min(x + w, width), min(y + h, height)
-    if right <= left or bottom <= top:
-        return []
-    if not with_masks:
-        center_x, center_y = (left + right) / 2 / width, (top + bottom) / 2 / height
-        return [
-            f"{class_index} {center_x:.6f} {center_y:.6f} {(right - left) / width:.6f} {(bottom - top) / height:.6f}"
-        ]
-    if isinstance(ann["segmentation"], dict):
-        raise ValueError("YOLO26 Seg models need masks stored as polygons, but this dataset has RLE masks")
-    points = _join_polygons([polygon for polygon in ann["segmentation"] if len(polygon) >= 6])
-    if not points:
-        return []
-    limits = (width, height)
-    values = " ".join(f"{min(max(value / limits[i % 2], 0), 1):.6f}" for i, value in enumerate(points))
-    return [f"{class_index} {values}"]
 
 
 def _join_polygons(polygons):

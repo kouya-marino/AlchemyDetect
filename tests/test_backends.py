@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from alchemydetect.core.backends import get_backend, rfdetr_backend, ultralytics_backend
+from alchemydetect.core.backends import get_backend, libreyolo_backend, rfdetr_backend, ultralytics_backend, yolo_files
 from alchemydetect.core.model_catalog import MODEL_ZOO
 from alchemydetect.core.train_job import TrainJob, TrainReporter
 
@@ -120,7 +120,7 @@ def test_safe_globals_for_older_torch(monkeypatch):
 
 
 def test_yolo_dataset(tmp_path):
-    count, data_file = ultralytics_backend._write_dataset(_rfdetr_job(str(tmp_path)), tmp_path / "set", False)
+    count, data_file = yolo_files.write_dataset(_rfdetr_job(str(tmp_path)), tmp_path / "set")
     data = json.loads(data_file.read_text())
     assert count == 2 and data["names"] == {"0": "net", "1": "hole"}
     images = (tmp_path / "set" / "train.txt").read_text().split("\n")
@@ -132,14 +132,36 @@ def test_yolo_dataset(tmp_path):
 
 
 def test_yolo_labels_stay_inside_the_image():
+    join = ultralytics_backend._join_polygons
     ann = {"bbox": [-5, 20, 25, 20], "segmentation": [[-5, 20, 20, 20, 20, 40]]}
-    assert ultralytics_backend._label_lines(ann, 0, 40, 30, False) == ["0 0.250000 0.833333 0.500000 0.333333"]
-    (line,) = ultralytics_backend._label_lines(ann, 0, 40, 30, True)
+    assert yolo_files._label_lines(ann, 0, 40, 30) == ["0 0.250000 0.833333 0.500000 0.333333"]
+    (line,) = yolo_files._label_lines(ann, 0, 40, 30, join)
     values = [float(v) for v in line.split()[1:]]
     assert len(values) == 6 and min(values) >= 0 and max(values) <= 1
-    assert ultralytics_backend._label_lines({"bbox": [50, 0, 10, 10]}, 0, 40, 30, False) == []
+    assert yolo_files._label_lines({"bbox": [50, 0, 10, 10]}, 0, 40, 30) == []
     with pytest.raises(ValueError, match="RLE"):
-        ultralytics_backend._label_lines({**ann, "segmentation": {"counts": "x"}}, 0, 40, 30, True)
+        yolo_files._label_lines({**ann, "segmentation": {"counts": "x"}}, 0, 40, 30, join)
+
+
+@pytest.mark.parametrize("count, most, fewest", [(3, 1, 0), (10, 1, 1), (25, 3, 2)])
+def test_yolo_image_choice(count, most, fewest):
+    images = list(range(10))
+    chosen = yolo_files._choose(images, count)
+    uses = [chosen.count(i) for i in images]
+    assert len(chosen) == count and (max(uses), min(uses)) == (most, fewest)
+    assert yolo_files._choose(images, count) == chosen  # repeatable
+
+
+@pytest.mark.parametrize("max_iter, batch_size", [(1, 1), (7, 2), (100, 8), (1000, 2), (1003, 4)])
+def test_libreyolo_epochs_give_the_wanted_iterations(temp_dir, max_iter, batch_size):
+    path = os.path.join(temp_dir, "train.json")
+    with open(path, "w") as f:
+        json.dump({"images": [{"id": i} for i in range(59)]}, f)
+    job = TrainJob("YOLOX (Nano)", temp_dir, path, temp_dir, max_iter=max_iter, batch_size=batch_size)
+    epochs, images = libreyolo_backend.plan_epochs(job)
+    assert images % batch_size == 0
+    assert abs(epochs * images // batch_size - max_iter) <= epochs / 2
+    assert epochs == 1 or images >= 59 - batch_size
 
 
 def test_yolo_stops_at_the_requested_iteration():

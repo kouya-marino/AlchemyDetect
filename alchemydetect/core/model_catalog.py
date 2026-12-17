@@ -1,6 +1,6 @@
 """Available models."""
 
-from .backends import DETECTRON2, RFDETR, ULTRALYTICS
+from .backends import DETECTRON2, LIBREYOLO, RFDETR, ULTRALYTICS
 
 # Detectron2 models: user-friendly name -> model zoo config path and task type
 _DETECTRON2_MODELS = {
@@ -99,6 +99,21 @@ def _yolo26_entry(variant, task):
     }
 
 
+# YOLOv9 and YOLOX models: name -> weights file of LibreYOLO and image size
+_LIBREYOLO_MODELS = {
+    "YOLOv9 (Tiny)": ("LibreYOLO9t", 640),
+    "YOLOv9 (Small)": ("LibreYOLO9s", 640),
+    "YOLOv9 (Medium)": ("LibreYOLO9m", 640),
+    "YOLOv9 (Compact)": ("LibreYOLO9c", 640),
+    "YOLOX (Nano)": ("LibreYOLOXn", 416),
+    "YOLOX (Tiny)": ("LibreYOLOXt", 416),
+    "YOLOX (Small)": ("LibreYOLOXs", 640),
+    "YOLOX (Medium)": ("LibreYOLOXm", 640),
+    "YOLOX (Large)": ("LibreYOLOXl", 640),
+    "YOLOX (XLarge)": ("LibreYOLOXx", 640),
+}
+
+
 # Maps user-friendly name -> backend, task, default settings and what the backend needs to know
 MODEL_ZOO = {
     **{
@@ -114,6 +129,18 @@ MODEL_ZOO = {
     **{
         f"YOLO26 Seg ({size})": _yolo26_entry(f"yolo26{letter}-seg", "instance_segmentation")
         for size, letter in _YOLO26_SIZES.items()
+    },
+    **{
+        name: {
+            "backend": LIBREYOLO,
+            "variant": variant,
+            "task": "detection",
+            "image_size": image_size,
+            "image_size_step": 32,
+            "lr": 0.001,
+            "batch_size": 8,
+        }
+        for name, (variant, image_size) in _LIBREYOLO_MODELS.items()
     },
 }
 
