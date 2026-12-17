@@ -1,10 +1,25 @@
 """Build Detectron2 config from user-specified parameters."""
 
+import os
+import sys
+
 from detectron2 import model_zoo
 from detectron2.config import get_cfg
 
 from .dataset_utils import get_num_classes
 from .model_catalog import get_config_path
+
+DEFAULT_IMAGE_SIZE = 800
+# Detectron2's defaults for 800 pixels: a random short side of 640 to 800, and a long side up to 1333.
+_TRAIN_SCALES = (0.8, 0.84, 0.88, 0.92, 0.96, 1.0)
+_MAX_LONG_SIDE = 1333 / 800
+
+
+def set_image_size(cfg, image_size):
+    """Set the short side that images are resized to; the other sizes keep their usual proportion."""
+    cfg.INPUT.MIN_SIZE_TRAIN = tuple(round(image_size * scale) for scale in _TRAIN_SCALES)
+    cfg.INPUT.MIN_SIZE_TEST = image_size
+    cfg.INPUT.MAX_SIZE_TRAIN = cfg.INPUT.MAX_SIZE_TEST = round(image_size * _MAX_LONG_SIDE)
 
 
 def build_cfg(
@@ -19,6 +34,7 @@ def build_cfg(
     val_json=None,
     resume=False,
     weights_path=None,
+    image_size=DEFAULT_IMAGE_SIZE,
 ):
     """Build a Detectron2 CfgNode from user selections.
 
@@ -34,6 +50,7 @@ def build_cfg(
         val_json: Optional path to validation COCO JSON
         resume: Whether to resume from last checkpoint in output_dir
         weights_path: Optional path to custom weights (.pth). If None, uses model zoo pretrained.
+        image_size: Short side in pixels that images are resized to for training and inference.
 
     Returns:
         CfgNode ready for training.
@@ -58,8 +75,11 @@ def build_cfg(
     # that should not be used are already left out of the JSON (see dataset_filter).
     cfg.DATALOADER.FILTER_EMPTY_ANNOTATIONS = False
 
-    # Dataloader — use 0 workers to avoid nested multiprocessing issues on Windows
-    cfg.DATALOADER.NUM_WORKERS = 0
+    # Dataloader — worker processes keep the GPU busy with large photos. Only on Linux: use 0
+    # workers elsewhere to avoid nested multiprocessing issues.
+    cfg.DATALOADER.NUM_WORKERS = min(4, os.cpu_count() or 1) if sys.platform == "linux" else 0
+
+    set_image_size(cfg, image_size)
 
     # Model weights
     if weights_path:

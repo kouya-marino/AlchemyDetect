@@ -44,7 +44,8 @@ AlchemyDetect uses **COCO JSON** format for training datasets. You need:
 1. Open the **Train** tab
 2. Select your training images directory and COCO JSON annotation file
 3. Choose a model architecture from the dropdown
-4. Set hyperparameters (learning rate, iterations, batch size)
+4. Set hyperparameters (learning rate, iterations, batch size, image size). A larger image size
+   helps with small objects in large photos, but needs more GPU memory
 5. Choose an output directory
 6. Click **Start Training**
 7. Monitor progress via the log viewer and loss plot
