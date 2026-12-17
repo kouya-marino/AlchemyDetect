@@ -24,6 +24,7 @@ from alchemydetect.core.backends import get_backend
 from alchemydetect.core.class_rules import class_groups, count_labels, default_rules, ng_class_names
 from alchemydetect.core.dataset_filter import count_objects_without_mask
 from alchemydetect.core.dataset_split import parse_exclude_list, prepare_training_data
+from alchemydetect.core.image_check import check_images
 from alchemydetect.core.model_catalog import get_entry, get_model_names
 from alchemydetect.core.tiling import TileSettings
 from alchemydetect.core.train_job import TrainJob
@@ -452,6 +453,9 @@ class TrainTab(QWidget):
         if split:
             val_images = train_images
 
+        if not self._images_fit(train_json, train_images, val_json, val_images):
+            return
+
         if model["task"] == "instance_segmentation":
             with open(train_json, "r", encoding="utf-8") as f:
                 missing = count_objects_without_mask(json.load(f))
@@ -537,6 +541,22 @@ class TrainTab(QWidget):
         self._stop_btn.setEnabled(True)
         self._save_btn.setEnabled(False)
         self._poll_timer.start()
+
+    def _images_fit(self, train_json, train_images, val_json, val_images):
+        """Check the image files before training. Returns False if training should not start."""
+        problems = None
+        for json_path, image_root in ((train_json, train_images), (val_json, val_images)):
+            if json_path:
+                with open(json_path, "r", encoding="utf-8") as f:
+                    problems = check_images(json.load(f), image_root, problems)
+        error = problems.error_message()
+        if error:
+            QMessageBox.critical(self, "Dataset Error", error)
+            return False
+        question = problems.question()
+        return not question or (
+            QMessageBox.question(self, "Rotated Photos", question) == QMessageBox.StandardButton.Yes
+        )
 
     def _read_exclude_list(self):
         path = self._exclude_edit.text().strip()

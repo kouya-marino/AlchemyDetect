@@ -95,6 +95,12 @@ AlchemyDetect uses **COCO JSON** format for training datasets. You need:
 - A directory containing your training images
 - A COCO-format JSON annotation file
 
+### Photos with a rotation tag
+
+Phones often store a photo turned and add a tag (EXIF orientation) that tells viewers to turn it back. Training
+applies this tag, so the labels have to fit the photo as a normal image viewer shows it. The Train tab checks this
+before training and tells you if the labels don't fit.
+
 ## Usage
 
 ### Training

@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from importlib.util import find_spec
 from pathlib import Path
 
+from alchemydetect.core.image_check import check_images
 from alchemydetect.core.model_catalog import get_entry
 from alchemydetect.core.train_job import REPORT_PERIOD
 
@@ -154,7 +155,9 @@ def _write_dataset(job, dataset_dir):
     coco["images"] = [
         {**img, "file_name": str(Path(job.train_images, img["file_name"]).resolve())} for img in coco["images"]
     ]
-    _check_image_sizes(coco["images"])
+    error = check_images(coco, job.train_images).error_message()  # RF-DETR would train on misplaced boxes
+    if error:
+        raise ValueError(error)
 
     # RF-DETR insists on validation images. Its scores are not used, so one image is enough.
     with_objects = {ann["image_id"] for ann in coco["annotations"]}
@@ -169,22 +172,6 @@ def _write_dataset(job, dataset_dir):
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps(data), encoding="utf-8")
     return len(coco["images"]), [cat["name"] for cat in categories]
-
-
-def _check_image_sizes(images):
-    """Raise ValueError if an image is not as labelled, for example because of an EXIF rotation."""
-    from PIL import Image
-
-    for img in images:
-        with Image.open(img["file_name"]) as image:
-            width, height = image.size
-            if image.getexif().get(274, 1) >= 5:  # EXIF orientation, turned by 90 degrees when loaded
-                width, height = height, width
-        if (width, height) != (img["width"], img["height"]):
-            raise ValueError(
-                f"{img['file_name']} is {width} x {height} pixels when loaded, "
-                f"but the annotation file says {img['width']} x {img['height']}"
-            )
 
 
 def _make_callback(reporter):

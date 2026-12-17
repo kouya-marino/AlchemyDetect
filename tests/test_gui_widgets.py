@@ -381,6 +381,37 @@ def test_ng_class_dialog():
     assert dialog.ng_classes() == ["hole", "knot"]
 
 
+def test_train_tab_asks_about_photos_with_a_rotation_tag(temp_dir, monkeypatch):
+    from PIL import Image
+
+    from alchemydetect.gui import train_tab
+
+    tab = train_tab.TrainTab()
+    started, asked, answer = [], [], []
+    buttons = train_tab.QMessageBox.StandardButton
+    monkeypatch.setattr(train_tab.QMessageBox, "question", lambda p, title, text: asked.append(text) or answer[0])
+    monkeypatch.setattr(train_tab.QMessageBox, "critical", lambda p, title, text: asked.append(text))
+    monkeypatch.setattr(tab._train_process, "start", lambda *args: started.append(args))
+    tab._train_images_edit.setText(temp_dir)
+    tab._train_json_edit.setText(_split_dataset(temp_dir))
+    tab._output_dir_edit.setText(os.path.join(temp_dir, "out"))
+    exif = Image.Exif()
+    exif[274] = 3
+    Image.new("RGB", (50, 50)).save(os.path.join(temp_dir, "4.jpg"), exif=exif)
+
+    answer[:] = [buttons.No]
+    tab._on_start()
+    assert "4.jpg" in asked.pop() and not started
+    answer[:] = [buttons.Yes]
+    tab._on_start()
+    tab._poll_timer.stop()
+    assert len(started) == 1 and asked.pop()
+
+    os.remove(os.path.join(temp_dir, "7.jpg"))
+    tab._on_start()
+    assert "not found: 7.jpg" in asked.pop() and len(started) == 1
+
+
 def test_train_tab_model_defaults_and_checks(temp_dir, monkeypatch):
     from alchemydetect.core.backends import rfdetr_backend
     from alchemydetect.gui import train_tab

@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- The Train tab checks all images before training. Missing or unreadable files, wrong sizes, and
+  photos whose labels were made without applying the rotation tag of the camera give a clear
+  message. For photos that are tagged as upside down or mirrored, it asks whether the labels fit:
+  the size can't show it, and the model would silently learn from misplaced boxes.
+
 ## [0.10.0] - 2026-12-17
 
 ### Added
