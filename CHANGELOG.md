@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Tiles for small objects in large photos. The Train tab can cut training images into
+  overlapping tiles, with or without the whole image. The settings are saved with the model in
+  `model_info.json`, so validation, inference and exported models use the same tiles. Results are
+  merged and shown for the whole image.
 - **Image Size** in the Train tab: the short side that images are resized to, for training and
   inference. The default stays 800.
 - Validation scores after training: objects found, missed and falsely detected, precision,

@@ -37,6 +37,14 @@ class ImageInferenceWorker(QThread):
         """Return ``(detect, metadata)``. Override in subclasses (heavy imports here)."""
         raise NotImplementedError
 
+    @staticmethod
+    def _with_tiles(detect, model_path):
+        """Detect on tiles if the model next to ``model_path`` was trained on tiles."""
+        from alchemydetect.core.tiling import detect_on_tiles, read_tiling
+
+        tiling = read_tiling(Path(model_path).parent)
+        return (lambda image: detect_on_tiles(detect, image, tiling)) if tiling else detect
+
     def _make_metadata(self, meta_name):
         """Build a MetadataCatalog entry from class_names for the visualizer, or None."""
         if not self._class_names:

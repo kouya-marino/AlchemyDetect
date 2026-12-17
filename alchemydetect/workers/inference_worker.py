@@ -30,4 +30,4 @@ class InferenceWorker(ImageInferenceWorker):
         def detect(image_bgr):
             return predictor(image_bgr)["instances"].to("cpu")
 
-        return detect, metadata
+        return self._with_tiles(detect, self._weights_path), metadata

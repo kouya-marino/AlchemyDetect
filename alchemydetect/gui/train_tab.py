@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (
 from alchemydetect.core.dataset_filter import count_objects_without_mask
 from alchemydetect.core.dataset_split import parse_exclude_list, prepare_training_data
 from alchemydetect.core.model_catalog import get_model_names, get_task
+from alchemydetect.core.tiling import TileSettings
 from alchemydetect.workers.train_worker import TrainProcess
 
 from .dialogs import browse_directory, browse_file, save_model_dialog
@@ -137,6 +138,37 @@ class TrainTab(QWidget):
             "Images marked as clean in AlchemyAnnotate are always used, and unfinished ones never."
         )
         dg_layout.addWidget(self._unannotated_check)
+
+        row7 = QHBoxLayout()
+        self._tiles_check = QCheckBox("Cut large images into tiles")
+        self._tiles_check.setToolTip(
+            "Keeps small objects in large photos big enough to detect.\n"
+            "Validation and inference then also use tiles, and results are merged for the whole image."
+        )
+        row7.addWidget(self._tiles_check)
+        row7.addWidget(QLabel("Tile size:"))
+        self._tile_size_spin = QSpinBox()
+        self._tile_size_spin.setRange(256, 8000)
+        self._tile_size_spin.setValue(1024)
+        self._tile_size_spin.setSingleStep(128)
+        self._tile_size_spin.setToolTip("In pixels of the original image. Objects should fit well inside a tile.")
+        row7.addWidget(self._tile_size_spin)
+        row7.addWidget(QLabel("Overlap:"))
+        self._tile_overlap_spin = QSpinBox()
+        self._tile_overlap_spin.setRange(0, 75)
+        self._tile_overlap_spin.setValue(20)
+        self._tile_overlap_spin.setSuffix(" %")
+        row7.addWidget(self._tile_overlap_spin)
+        self._whole_image_check = QCheckBox("Also use the whole image")
+        self._whole_image_check.setChecked(True)
+        self._whole_image_check.setToolTip("Needed to find objects that are larger than a tile")
+        row7.addWidget(self._whole_image_check)
+        row7.addStretch(1)
+        dg_layout.addLayout(row7)
+        tile_widgets = [self._tile_size_spin, self._tile_overlap_spin, self._whole_image_check]
+        for widget in tile_widgets:
+            widget.setEnabled(False)
+            self._tiles_check.toggled.connect(widget.setEnabled)
 
         self._val_widgets = [self._val_images_edit, btn_val_img, self._val_json_edit, btn_val_json]
         self._split_widgets = [self._folds_spin, self._fold_spin, self._seed_spin]
@@ -377,6 +409,17 @@ class TrainTab(QWidget):
         batch = self._batch_spin.value()
         image_size = self._image_size_spin.value()
         self._log_viewer.append_log(f"  LR: {lr} | Iterations: {iters} | Batch: {batch} | Image size: {image_size}")
+        tiling = None
+        if self._tiles_check.isChecked():
+            tiling = TileSettings(
+                size=self._tile_size_spin.value(),
+                overlap=self._tile_overlap_spin.value() / 100,
+                whole_image=self._whole_image_check.isChecked(),
+            )
+            self._log_viewer.append_log(
+                f"  Tiles: {tiling.size} px, {tiling.overlap:.0%} overlap"
+                f"{', and the whole image' if tiling.whole_image else ''}"
+            )
         self._log_viewer.append_log("")
 
         try:
@@ -410,7 +453,7 @@ class TrainTab(QWidget):
             )
 
         try:
-            self._train_process.start(cfg, dataset_info)
+            self._train_process.start(cfg, dataset_info, tiling)
         except Exception as e:
             QMessageBox.critical(self, "Training Error", str(e))
             return

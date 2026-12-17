@@ -74,7 +74,7 @@ def test_train_tab_keeps_dataset_summary_on_start(coco_dataset, temp_dir, monkey
 
     images_dir, json_path = coco_dataset
     tab = TrainTab()
-    monkeypatch.setattr(tab._train_process, "start", lambda cfg, dataset_info: None)
+    monkeypatch.setattr(tab._train_process, "start", lambda *args: None)
     tab._log_viewer.append_log("line from the previous run")
     tab._train_images_edit.setText(images_dir)
     tab._train_json_edit.setText(json_path)
@@ -107,7 +107,7 @@ def test_train_tab_split_and_exclude(temp_dir, monkeypatch):
 
     tab = TrainTab()
     started = []
-    monkeypatch.setattr(tab._train_process, "start", lambda cfg, dataset_info: started.append((cfg, dataset_info)))
+    monkeypatch.setattr(tab._train_process, "start", lambda *args: started.append(args))
     exclude_path = os.path.join(temp_dir, "exclude.txt")
     with open(exclude_path, "w", encoding="utf-8-sig") as f:  # as saved by Windows Notepad
         f.write("3.jpg\n4.jpg\n")
@@ -124,7 +124,8 @@ def test_train_tab_split_and_exclude(temp_dir, monkeypatch):
     tab._on_start()
     tab._poll_timer.stop()
 
-    (cfg, (train, val)) = started[0]
+    cfg, (train, val), tiling = started[0]
+    assert tiling is None
     names = []
     for ds in (train, val):
         assert ds["image_root"] == temp_dir
@@ -200,6 +201,42 @@ def test_train_tab_needs_complete_validation_input(temp_dir, monkeypatch):
     tab._val_json_edit.setText(json_path)
     tab._on_start()
     assert warnings == ["Validation needs both Val Images and Val JSON."]
+
+
+def test_train_tab_passes_tile_settings(temp_dir, monkeypatch):
+    from alchemydetect.core.tiling import TileSettings
+    from alchemydetect.gui.train_tab import TrainTab
+
+    tab = TrainTab()
+    started = []
+    monkeypatch.setattr(tab._train_process, "start", lambda *args: started.append(args))
+    tab._train_images_edit.setText(temp_dir)
+    tab._train_json_edit.setText(_split_dataset(temp_dir))
+    tab._output_dir_edit.setText(os.path.join(temp_dir, "out"))
+    assert not tab._tile_size_spin.isEnabled()
+    tab._tiles_check.setChecked(True)
+    tab._tile_size_spin.setValue(1536)
+    tab._tile_overlap_spin.setValue(25)
+    tab._whole_image_check.setChecked(False)
+    tab._on_start()
+    tab._poll_timer.stop()
+    assert started[0][2] == TileSettings(size=1536, overlap=0.25, whole_image=False)
+
+
+def test_save_model_keeps_tile_settings(temp_dir, monkeypatch):
+    from alchemydetect.core.tiling import TileSettings, read_tiling, write_model_info
+    from alchemydetect.gui import dialogs
+
+    source, target = os.path.join(temp_dir, "run"), os.path.join(temp_dir, "saved")
+    os.makedirs(source)
+    os.makedirs(target)
+    open(os.path.join(source, "model_final.pth"), "w").close()
+    write_model_info(source, TileSettings(size=640))
+    monkeypatch.setattr(dialogs.QFileDialog, "getExistingDirectory", lambda *args: target)
+    monkeypatch.setattr(dialogs.QMessageBox, "information", lambda *args: None)
+    dialogs.save_model_dialog(None, source)
+    assert read_tiling(target) == TileSettings(size=640)
+    assert "640" in dialogs.describe_tiling(os.path.join(target, "model_final.pth"))
 
 
 def test_export_tab():

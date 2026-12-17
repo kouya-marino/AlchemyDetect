@@ -44,4 +44,4 @@ class DeployInferenceWorker(ImageInferenceWorker):
         def detect(image_bgr):
             return inferencer.infer(image_bgr, threshold)
 
-        return detect, viz_metadata
+        return self._with_tiles(detect, self._model_path), viz_metadata

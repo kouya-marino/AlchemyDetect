@@ -4,10 +4,13 @@ import json
 import logging
 import sys
 
-from detectron2.data import MetadataCatalog
+from detectron2.data import DatasetCatalog, MetadataCatalog
+from detectron2.data.detection_utils import read_image
 from detectron2.engine import DefaultTrainer, HookBase
 from detectron2.evaluation import DatasetEvaluator
 
+from .inferencer import make_detector
+from .tiling import detect_on_tiles, read_tiling
 from .validation_scores import format_scores, save_validation, score_predictions
 
 
@@ -111,6 +114,31 @@ class AlchemyTrainer(DefaultTrainer):
     @classmethod
     def build_evaluator(cls, cfg, dataset_name):
         return ValidationEvaluator(dataset_name, cfg.OUTPUT_DIR)
+
+    @classmethod
+    def test(cls, cfg, model, evaluators=None):
+        """Score the validation set. With tiles, detect on tiles and score the merged results."""
+        tiling = read_tiling(cfg.OUTPUT_DIR)
+        if tiling is None:
+            return super().test(cfg, model, evaluators)
+
+        logger = logging.getLogger("alchemydetect.validation")
+        detect = make_detector(model, cfg)
+        results = {}
+        was_training = model.training
+        model.eval()
+        try:
+            for name in cfg.DATASETS.TEST:
+                evaluator = cls.build_evaluator(cfg, name)
+                images = DatasetCatalog.get(name)
+                logger.info("Detecting on tiles of %d validation images...", len(images))
+                for image in images:
+                    instances = detect_on_tiles(detect, read_image(image["file_name"], format="BGR"), tiling)
+                    evaluator.process([image], [{"instances": instances}])
+                results[name] = evaluator.evaluate()
+        finally:
+            model.train(was_training)
+        return next(iter(results.values())) if len(results) == 1 else results
 
     def build_hooks(self):
         hooks = super().build_hooks()
