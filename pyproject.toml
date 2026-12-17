@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alchemydetect"
-version = "0.9.0"
+version = "0.10.0"
 description = "Desktop GUI application for training and running object detection and instance segmentation models"
 readme = "README.md"
 license = {text = "MIT"}
