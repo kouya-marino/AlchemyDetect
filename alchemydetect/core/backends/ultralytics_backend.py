@@ -12,6 +12,7 @@ import tempfile
 from importlib.util import find_spec
 from pathlib import Path
 
+from alchemydetect.core.candidates import CandidateSpec
 from alchemydetect.core.model_catalog import get_entry
 from alchemydetect.core.train_job import REPORT_PERIOD
 
@@ -91,15 +92,19 @@ def train(job, reporter, checks):
     shutil.copyfile(work_dir / "run" / "weights" / "last.pt", weights)
 
 
-def load_detector(weights_path, threshold, device, config_path=None):
-    missing = missing_packages()
-    if missing:
-        raise RuntimeError(missing)
+def _load(weights_path):
     YOLO = _import_yolo()
     with tempfile.TemporaryDirectory() as temp_dir:
         copy = Path(temp_dir) / "model.pt"  # Ultralytics insists on this suffix
         shutil.copyfile(weights_path, copy)
-        model = YOLO(str(copy))
+        return YOLO(str(copy))
+
+
+def load_detector(weights_path, threshold, device, config_path=None):
+    missing = missing_packages()
+    if missing:
+        raise RuntimeError(missing)
+    model = _load(weights_path)
     image_size = model.overrides["imgsz"]
 
     def detect(image_bgr):
@@ -161,3 +166,40 @@ def _make_callbacks(job, reporter, checks):
         checks.after_iteration(done, save)
 
     return {"on_train_start": on_train_start, "on_train_batch_end": on_train_batch_end}
+
+
+def export_graph(weights_path):
+    import torch
+
+    model = _load(weights_path)
+    network = model.model.float().fuse().eval()
+    head = network.model[-1]
+    head.end2end = False  # all candidates, as in training; duplicates are removed afterwards
+    for module in network.modules():
+        if hasattr(module, "export"):
+            module.export, module.format, module.dynamic = True, "onnx", False
+    num_classes = head.nc
+
+    class Graph(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.network = network
+
+        def forward(self, image):
+            found = self.network(image)
+            found, parts = found if isinstance(found, (tuple, list)) else (found, None)
+            found = found.transpose(1, 2)
+            center, half = found[..., :2], found[..., 2:4] / 2
+            boxes = torch.cat([center - half, center + half], dim=-1)
+            scores, weights = found[..., 4 : 4 + num_classes], found[..., 4 + num_classes :]
+            return (boxes, scores) if parts is None else (boxes, scores, weights, parts)
+
+    spec = CandidateSpec(
+        image_size=model.overrides["imgsz"],
+        resize="pad_center",
+        color="RGB",
+        std=(255.0, 255.0, 255.0),
+        nms_iou=0.7,
+        several_classes=False,
+    )
+    return Graph(), spec, "parts" if model.task == "segment" else False

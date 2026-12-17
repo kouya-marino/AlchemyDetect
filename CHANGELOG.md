@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- ONNX and TensorRT export for RF-DETR, YOLO26, YOLOv9, YOLOX and NanoDet-Plus models, with masks.
+  The Deploy tab runs them without their training packages, also on tiles. The exported files
+  contain no folder names or class names; those stay in the JSON files next to the model.
+
+### Fixed
+- `export_metadata.json` no longer says fp16 when the conversion failed and the fp32 model was kept.
+
 ## [0.11.0] - 2026-12-17
 
 ### Added

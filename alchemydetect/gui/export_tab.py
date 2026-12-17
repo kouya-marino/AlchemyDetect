@@ -19,12 +19,14 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from alchemydetect.core.backends import DETECTRON2
 from alchemydetect.core.exporter import (
     detect_task_from_config,
     is_onnx_available,
     is_onnxruntime_available,
     is_tensorrt_available,
     read_class_names,
+    read_model_license,
     resolve_model_dir,
 )
 from alchemydetect.workers.export_worker import ExportProcess
@@ -200,7 +202,7 @@ class ExportTab(QWidget):
             return
         try:
             self._resolved = resolve_model_dir(weights_path)
-        except (FileNotFoundError, ValueError) as e:
+        except FileNotFoundError as e:
             QMessageBox.critical(self, "Load Model", str(e))
             self._resolved = None
             return
@@ -210,8 +212,19 @@ class ExportTab(QWidget):
         self._model_label.setText(f"Loaded: {name}/{Path(weights_path).name}")
 
         class_names = read_class_names(model_dir)
-        task = detect_task_from_config(self._resolved["config_path"])
         parts = [f"{len(class_names)} classes" if class_names else "class names not found"]
+        is_detectron2 = self._resolved["backend"] == DETECTRON2
+        # Other models are exported for the image size they were trained with, with all scores.
+        for widget in (self._height_spin, self._width_spin, self._score_thresh_spin, self._dynamic_check):
+            widget.setEnabled(is_detectron2)
+        if is_detectron2:
+            task = detect_task_from_config(self._resolved["config_path"])
+        else:
+            task = None
+            parts.append("exported for the image size it was trained with")
+            model_license = read_model_license(model_dir)
+            if model_license:
+                parts.append(f"license: {model_license}, check if it covers your use of the exported model")
         if task == "instance_segmentation":
             parts.append("instance segmentation — ONNX export is EXPERIMENTAL")
             self._info_label.setStyleSheet("color: #d84315; font-weight: bold; padding: 4px;")

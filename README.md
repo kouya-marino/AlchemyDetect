@@ -59,7 +59,6 @@ install, but are weaker on small objects.
 | NanoDet-Plus m, m-1.5x | Object Detection | 320, 416 |
 
 RF-DETR and NanoDet-Plus squeeze every image to a square of the image size. Use tiles for small objects in large photos.
-Only Detectron2 models can be exported so far.
 
 Cascade models refine their boxes in several steps, which gives more exact boxes. X101 is the largest
 backbone: more accurate on COCO, but slower. It needs nearly 7 GB of GPU memory for a batch size of 2, and 4.5 GB
@@ -240,6 +239,10 @@ review them as drafts.
 6. The output directory will contain `model.onnx`, the copied `config.yaml` /
    `class_names.json`, and an `export_metadata.json` describing the model
 
+> RF-DETR, YOLO and NanoDet-Plus models are exported for the image size they were trained with, so the size,
+> dynamic axes and score options don't apply to them. To run them in the Deploy tab, their training packages are not
+> needed. TensorRT engines of these models have not been tested yet.
+>
 > Detection models (Faster R-CNN, RetinaNet) export reliably. Mask R-CNN
 > (instance segmentation) export is **experimental**.
 >

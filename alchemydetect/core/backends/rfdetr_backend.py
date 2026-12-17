@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from importlib.util import find_spec
 from pathlib import Path
 
+from alchemydetect.core.candidates import CandidateSpec
 from alchemydetect.core.image_check import check_images
 from alchemydetect.core.model_catalog import get_entry
 from alchemydetect.core.train_job import REPORT_PERIOD
@@ -192,3 +193,37 @@ def _make_callback(reporter, checks):
             )
 
     return ReportCallback()
+
+
+def export_graph(weights_path):
+    import torch
+
+    _support_older_torch()
+    import rfdetr
+
+    model = rfdetr.RFDETR.from_checkpoint(weights_path, device="cpu")
+    class_names = json.loads((Path(weights_path).parent / "class_names.json").read_text(encoding="utf-8"))
+    size = model.model_config.resolution
+    network = model.model.model.eval()
+    network.export()  # switches to the parts that can be exported
+
+    class Graph(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.network = network
+
+        def forward(self, image):
+            boxes, logits, *masks = self.network(image)
+            center, half = boxes[..., :2], boxes[..., 2:] / 2
+            corners = torch.cat([center - half, center + half], dim=-1) * size
+            return corners, logits[..., : len(class_names)].sigmoid(), *masks
+
+    spec = CandidateSpec(
+        image_size=size,
+        resize="stretch",
+        color="RGB",
+        mean=tuple(255 * value for value in model.means),
+        std=tuple(255 * value for value in model.stds),
+        max_detections=model.model_config.num_select,
+    )
+    return Graph(), spec, "whole" if model.model_config.segmentation_head else False

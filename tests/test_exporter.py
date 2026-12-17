@@ -105,13 +105,17 @@ def test_copy_sidecar_files_keeps_tile_settings(temp_dir):
     assert read_tiling(out_dir) == TileSettings(size=512)
 
 
-def test_other_backends_cannot_be_exported_yet(temp_dir):
+def test_resolve_model_dir_of_other_backends(temp_dir):
+    from alchemydetect.core.exporter import read_model_license
     from alchemydetect.core.model_info import write_model_info
 
-    model_dir = _make_model_dir(temp_dir)
+    model_dir = _make_model_dir(temp_dir, with_config=False)
+    write_model_info(model_dir, "ultralytics", "YOLO26 (Nano)")
+    resolved = resolve_model_dir(os.path.join(model_dir, "model_final.pth"))
+    assert resolved["backend"] == "ultralytics" and resolved["config_path"] is None
+    assert read_model_license(model_dir) == "AGPL-3.0"
     write_model_info(model_dir, "rfdetr", "RF-DETR (Nano)")
-    with pytest.raises(ValueError, match="Only Detectron2 models"):
-        resolve_model_dir(os.path.join(model_dir, "model_final.pth"))
+    assert read_model_license(model_dir) is None
 
 
 def test_copy_sidecar_files_partial(temp_dir):
@@ -254,3 +258,24 @@ def test_run_tensorrt_export_requires_tensorrt(temp_dir):
     resolved = {"model_dir": temp_dir, "weights_path": "x", "config_path": "y", "class_names_path": None}
     with pytest.raises(RuntimeError, match="TensorRT"):
         run_tensorrt_export(resolved, temp_dir, {"input_size": (800, 800), "fp16": False}, lambda m: None)
+
+
+def test_failed_fp16_conversion_keeps_the_model(temp_dir, monkeypatch):
+    import sys
+    import types
+
+    from alchemydetect.core import exporter
+
+    def fail(*args, **kwargs):
+        raise ValueError("not possible")
+
+    path = os.path.join(temp_dir, "model.onnx")
+    with open(path, "wb") as f:
+        f.write(b"fp32")
+    converter = types.SimpleNamespace(float16=types.SimpleNamespace(convert_float_to_float16=fail))
+    monkeypatch.setitem(sys.modules, "onnx", types.SimpleNamespace(load=lambda path: None))
+    monkeypatch.setitem(sys.modules, "onnxconverter_common", converter)
+    monkeypatch.setattr(exporter, "is_onnx_available", lambda: True)
+    assert exporter._convert_fp16(path, lambda m: None) is False
+    with open(path, "rb") as f:
+        assert f.read() == b"fp32"
