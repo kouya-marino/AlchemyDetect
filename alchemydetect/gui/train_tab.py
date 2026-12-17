@@ -239,6 +239,10 @@ class TrainTab(QWidget):
 
         model_name = self._model_combo.currentText()
 
+        # Clear the previous run first, so this run's summary stays in the log.
+        self._log_viewer.clear_logs()
+        self._loss_plot.clear_plot()
+
         # Show dataset summary in log
         summary = get_dataset_summary(train_json)
         classes_str = ", ".join(summary["class_names"])
@@ -272,8 +276,6 @@ class TrainTab(QWidget):
             return
 
         self._last_output_dir = output_dir
-        self._log_viewer.clear_logs()
-        self._loss_plot.clear_plot()
 
         # Build dataset info for the child process to re-register
         dataset_info = [

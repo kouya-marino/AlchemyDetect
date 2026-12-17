@@ -37,8 +37,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb libxcb-xinerama0 libxcb-cursor0 libegl1 libgl1-mesa-dri libglib2.0-0
+      # Keep these ranges in sync with requirements.txt.
       - name: Install PyTorch (CPU)
-        run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+        run: pip install "torch>=2.0,<2.5" "torchvision>=0.15,<0.20" --index-url https://download.pytorch.org/whl/cpu
       - name: Install Detectron2
         run: pip install --no-build-isolation git+https://github.com/facebookresearch/detectron2.git
       - name: Install package with dev dependencies
