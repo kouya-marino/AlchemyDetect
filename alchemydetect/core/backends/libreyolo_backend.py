@@ -11,7 +11,7 @@ import tempfile
 from importlib.util import find_spec
 from pathlib import Path
 
-from alchemydetect.core.candidates import CandidateSpec
+from alchemydetect.core.candidates import CandidateSpec, in_image
 from alchemydetect.core.model_catalog import get_entry
 from alchemydetect.core.train_job import REPORT_PERIOD
 
@@ -139,7 +139,7 @@ def _to_instances(result, image_size):
     instances.pred_boxes.clip(image_size)
     instances.scores = scores[order]
     instances.pred_classes = torch.as_tensor(result.boxes.cls).cpu().long().reshape(-1)[order]
-    return instances
+    return instances[in_image(instances.pred_boxes.tensor)]
 
 
 def export_graph(weights_path):

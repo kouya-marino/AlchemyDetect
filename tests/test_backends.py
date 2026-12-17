@@ -284,3 +284,36 @@ def test_nanodet_weights_files_may_name_the_lightning_class(tmp_path, monkeypatc
     torch.save({"state_dict": {"a": torch.ones(2)}, "callbacks": {ModelCheckpoint: 1}}, tmp_path / "ok.ckpt")
     loaded = torch.load(tmp_path / "ok.ckpt", weights_only=False, pickle_module=nanodet_backend._TensorsOnly)
     assert loaded["callbacks"] == {"ModelCheckpoint": 1} and loaded["state_dict"]["a"].tolist() == [1, 1]
+
+
+def test_yolo26_pads_like_the_exported_model(monkeypatch):
+    # Otherwise the same model gives other scores in the Inference tab than in the Deploy tab.
+    calls = []
+
+    class Model:
+        overrides = {"imgsz": 640}
+
+        def predict(self, image, **options):
+            calls.append(options)
+            return [None]
+
+    monkeypatch.setattr(ultralytics_backend, "missing_packages", lambda: None)
+    monkeypatch.setattr(ultralytics_backend, "_load", lambda path: Model())
+    monkeypatch.setattr(ultralytics_backend, "_to_instances", lambda result, image_size: image_size)
+    detect = ultralytics_backend.load_detector("model_final.pth", 0.5, "cpu")
+    assert detect(np.zeros((30, 40, 3), np.uint8)) == (30, 40)
+    assert calls[0]["rect"] is False and calls[0]["imgsz"] == 640
+
+
+@pytest.mark.parametrize("backend", [ultralytics_backend, libreyolo_backend])
+def test_slivers_from_the_padding_are_left_out(backend):
+    import types
+
+    import torch
+
+    boxes = types.SimpleNamespace(
+        xyxy=torch.tensor([[5, 0, 60, 0.4], [10, 10, 20, 20]]), conf=torch.tensor([0.9, 0.8]), cls=torch.tensor([0, 1])
+    )
+    boxes.cpu = lambda: boxes
+    found = backend._to_instances(types.SimpleNamespace(boxes=boxes, masks=None), (64, 64))
+    assert found.pred_boxes.tensor.tolist() == [[10, 10, 20, 20]] and found.pred_classes.tolist() == [1]

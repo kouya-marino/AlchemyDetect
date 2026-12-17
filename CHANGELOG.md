@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- YOLO26 models pad images to a square in the Inference tab and in the validation scores, like the
+  exported models. The scores are now the same in the Inference and Deploy tabs. For images that
+  aren't square, they can differ slightly from earlier versions.
+
+### Fixed
+- YOLO models could report boxes less than one pixel high or wide at the border of an image, from
+  detections in the gray padding.
+
 ## [1.1.0] - 2026-12-17
 
 ### Added
