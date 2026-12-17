@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-17
+
 ### Changed
 - YOLO26 models pad images to a square in the Inference tab and in the validation scores, like the
   exported models. The scores are now the same in the Inference and Deploy tabs. For images that
