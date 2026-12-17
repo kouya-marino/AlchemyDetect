@@ -191,6 +191,22 @@ def test_csv(tmp_path):
     assert rows[2]["class"] == rows[2]["score"] == ""
 
 
+def test_verdict_is_saved(tmp_path):
+    paths = [_save_image(tmp_path / name) for name in ("a.png", "b.png", "c.png")]
+    results = [
+        (paths[0], _instances([BOX, BOX], scores=[0.5, 0.9], classes=[0, 1])),
+        (paths[1], _instances([BOX], classes=[1])),
+        (paths[2], _instances([])),
+    ]
+    data = build_predictions(results, ["hole", "knot"], threshold=0.3, ng_classes=["hole"])
+    assert [image["verdict"] for image in data["images"]] == ["NG", "OK", "OK"]
+    assert data["info"]["ng_classes"] == ["hole"]
+    write_predictions(data, tmp_path / "out.csv")
+    rows = list(csv.DictReader((tmp_path / "out.csv").open()))
+    assert [row["verdict"] for row in rows] == ["NG", "NG", "OK", "OK"]
+    assert "verdict" not in build_predictions(results, ["hole", "knot"])["images"][0]
+
+
 @pytest.mark.parametrize("tab_name", ["inference", "deploy"])
 def test_save_button(tmp_path, monkeypatch, tab_name):
     from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox

@@ -1,4 +1,4 @@
-"""Dialog to choose which classes are trained, and which of them make an image NG."""
+"""Dialogs to choose which classes are trained, and which of them make an image NG."""
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
@@ -6,6 +6,8 @@ from PyQt6.QtWidgets import (
     QDialogButtonBox,
     QHBoxLayout,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QTableWidget,
@@ -99,3 +101,28 @@ class ClassDialog(QDialog):
     def _set_names(self, names):
         for row in range(self._table.rowCount()):
             self._table.item(row, TRAIN_AS).setText(names[self._table.item(row, NAME).text()])
+
+
+class NgClassDialog(QDialog):
+    """Checklist of the classes that make an image NG."""
+
+    def __init__(self, class_names, ng_classes, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("NG Classes")
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("An image is NG if one of the ticked classes is detected."))
+        self._list = QListWidget()
+        for name in class_names:
+            item = QListWidgetItem(name)
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if name in ng_classes else Qt.CheckState.Unchecked)
+            self._list.addItem(item)
+        layout.addWidget(self._list)
+        box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        box.accepted.connect(self.accept)
+        box.rejected.connect(self.reject)
+        layout.addWidget(box)
+
+    def ng_classes(self):
+        items = (self._list.item(i) for i in range(self._list.count()))
+        return [item.text() for item in items if item.checkState() == Qt.CheckState.Checked]

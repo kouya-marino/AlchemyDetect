@@ -55,6 +55,7 @@ class InferenceTab(ResultsViewerMixin, QWidget):
         self._threshold_spin.setSingleStep(0.05)
         self._threshold_spin.setDecimals(2)
         mg_layout.addWidget(self._threshold_spin)
+        mg_layout.addWidget(self._build_suggested_button())
 
         mg_layout.addWidget(QLabel("Device:"))
         self._device_combo = DeviceCombo()
@@ -108,6 +109,7 @@ class InferenceTab(ResultsViewerMixin, QWidget):
 
                 with open(class_names_file, "r") as f:
                     self._class_names = json.load(f)
+            self._load_verdict_settings(weights_path)
 
     def _on_run_single(self):
         img_filter = "Images (*.jpg *.jpeg *.png *.bmp *.tif *.tiff *.webp);;All Files (*)"
@@ -167,6 +169,7 @@ class InferenceTab(ResultsViewerMixin, QWidget):
 
     def _on_error(self, msg):
         self._info_label.setText(f"Error: {msg}")
+        self._failed_images += 1
         from alchemydetect.core.app_logging import get_logger
 
         get_logger().error("Inference: %s", msg)
