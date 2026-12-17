@@ -9,6 +9,7 @@ A desktop GUI application for training and running inference with Detectron2 mod
 - **Train** object detection and instance segmentation models with a visual interface
 - **Live monitoring** — real-time loss plot and training logs
 - **Inference** on single images or entire folders with result visualization
+- **Save predictions** as COCO JSON or CSV, to review them in an annotation tool or analyze them elsewhere
 - **Model management** — save and load trained weights for later use
 - **Export** trained models to ONNX or TensorRT for faster deployment
 - **Deploy** — run exported ONNX/TensorRT models in-app, independent of Detectron2
@@ -54,6 +55,19 @@ AlchemyDetect uses **COCO JSON** format for training datasets. You need:
 3. Adjust the confidence threshold
 4. Click **Run on Image** or **Run on Folder**
 5. Browse results using the navigation buttons
+6. Optional: click **Save Predictions...** (see below)
+
+### Saving predictions
+**Save Predictions...** in the Inference and Deploy tabs saves all results of the last run:
+
+- **COCO JSON**: a complete COCO file with a `score` per annotation. AlchemyAnnotate can import
+  it as draft annotations. Masks are included when the model predicts them.
+- **CSV**: one row per detection with class, score and box corners, in pixels.
+
+Images without detections are included in both. Boxes and masks are written for the image as
+stored on disk, so they fit your original annotations even when a photo has an EXIF rotation.
+The default threshold of 0.5 hides doubtful detections. Run with about 0.1 if you want to
+review them as drafts.
 
 ### Export (ONNX)
 1. Install the export extra: `pip install alchemydetect[export]`
