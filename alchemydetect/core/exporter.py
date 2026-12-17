@@ -1,4 +1,4 @@
-"""Export trained Detectron2 models to deployment formats (ONNX, later TensorRT).
+"""Export trained models to deployment formats (ONNX and TensorRT).
 
 The heavy work (torch / detectron2 / onnx imports) is done lazily inside the
 functions that need it, so the pure helpers — availability checks, path
@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .backends import DETECTRON2
 from .device import AUTO, resolve_device
-from .model_info import MODEL_INFO_FILENAME, read_backend
+from .model_info import MODEL_INFO_FILENAME, read_backend, read_model_info
 
 # Bake a low score threshold into the exported model so the deployment runtime
 # can apply the user's threshold freely; a high baked threshold would otherwise
@@ -58,23 +58,21 @@ def resolve_model_dir(weights_path):
         weights_path: Path to a ``.pth`` weights file (typically model_final.pth).
 
     Returns:
-        Dict with keys ``model_dir``, ``weights_path``, ``config_path`` and
-        ``class_names_path`` (the last is None if no class_names.json sits next
+        Dict with keys ``model_dir``, ``weights_path``, ``config_path`` (None for other models than
+        Detectron2's), ``backend`` and ``class_names_path`` (None if no class_names.json sits next
         to the weights).
 
     Raises:
         FileNotFoundError: If the weights file or its sibling config.yaml is missing.
-        ValueError: If models of this type can't be exported yet.
     """
     weights = Path(weights_path)
     if not weights.is_file():
         raise FileNotFoundError(f"Weights file not found: {weights}")
 
     model_dir = weights.parent
-    if read_backend(model_dir) != DETECTRON2:
-        raise ValueError("Only Detectron2 models can be exported so far. Use this model in the Inference tab.")
+    backend = read_backend(model_dir)
     config_path = model_dir / CONFIG_FILENAME
-    if not config_path.is_file():
+    if backend == DETECTRON2 and not config_path.is_file():
         raise FileNotFoundError(
             f"No {CONFIG_FILENAME} found next to the weights in {model_dir}. "
             "Export needs the Detectron2 config that was saved during training."
@@ -84,7 +82,8 @@ def resolve_model_dir(weights_path):
     return {
         "model_dir": str(model_dir),
         "weights_path": str(weights),
-        "config_path": str(config_path),
+        "config_path": str(config_path) if backend == DETECTRON2 else None,
+        "backend": backend,
         "class_names_path": str(class_names_path) if class_names_path.is_file() else None,
     }
 
@@ -394,8 +393,7 @@ def export_onnx(
         )
     log_fn(f"Wrote {output_path}")
 
-    if fp16:
-        _convert_fp16(output_path, log_fn)
+    fp16 = fp16 and _convert_fp16(output_path, log_fn)
 
     return {
         "output_path": output_path,
@@ -403,6 +401,7 @@ def export_onnx(
         "output_roles": output_roles,
         "task": task,
         "preprocessing": preprocessing,
+        "fp16": fp16,
     }
 
 
@@ -413,16 +412,19 @@ def _convert_fp16(onnx_path, log_fn):
     (e.g. Detectron2 detectors): it can emit type-mismatched Cast nodes that fail
     to load. To never ship a broken model, we convert to a temp file, verify it
     actually loads, and only then replace the original — otherwise we keep fp32.
+
+    Returns:
+        Whether the model is fp16 now.
     """
     if not is_onnx_available():
         log_fn("onnx package not installed; skipping fp16 conversion.")
-        return
+        return False
     try:
         import onnx
         from onnxconverter_common import float16
     except ImportError:
         log_fn("onnxconverter-common not installed; skipping fp16 conversion.")
-        return
+        return False
 
     log_fn("Converting ONNX graph to fp16...")
     tmp_path = onnx_path + ".fp16.tmp"
@@ -441,6 +443,7 @@ def _convert_fp16(onnx_path, log_fn):
             onnx.checker.check_model(tmp_path)
         os.replace(tmp_path, onnx_path)
         log_fn("fp16 conversion complete.")
+        return True
     except Exception as e:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
@@ -448,9 +451,10 @@ def _convert_fp16(onnx_path, log_fn):
             "fp16 conversion produced an invalid graph for this model; keeping fp32. "
             f"({type(e).__name__}: {str(e)[:150]})"
         )
+        return False
 
 
-def validate_onnx(onnx_path, input_size, log_fn):
+def validate_onnx(onnx_path, input_size, log_fn, batched=False):
     """Optionally run one random input through onnxruntime to sanity-check the graph.
 
     Returns:
@@ -467,7 +471,8 @@ def validate_onnx(onnx_path, input_size, log_fn):
     try:
         session = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
         height, width = input_size
-        dummy = (np.random.rand(3, height, width) * 255.0).astype(np.float32)
+        shape = (1, 3, height, width) if batched else (3, height, width)
+        dummy = (np.random.rand(*shape) * 255.0).astype(np.float32)
         input_name = session.get_inputs()[0].name
         outputs = session.run(None, {input_name: dummy})
     except Exception as e:
@@ -499,6 +504,8 @@ def run_onnx_export(resolved, output_dir, options, log_fn):
     output_dir.mkdir(parents=True, exist_ok=True)
 
     onnx_path = str(output_dir / ONNX_FILENAME)
+    if resolved["backend"] != DETECTRON2:
+        return _export_candidates(resolved, output_dir, onnx_path, options, log_fn)
     result = export_onnx(
         config_path=resolved["config_path"],
         weights_path=resolved["weights_path"],
@@ -519,7 +526,7 @@ def run_onnx_export(resolved, output_dir, options, log_fn):
         model_format="onnx",
         opset=options["opset"],
         input_size=options["input_size"],
-        fp16=options["fp16"],
+        fp16=result["fp16"],
         dynamic_axes=options["dynamic_axes"],
         task=result["task"],
         class_names=read_class_names(resolved["model_dir"]),
@@ -538,6 +545,71 @@ def run_onnx_export(resolved, output_dir, options, log_fn):
         validate_onnx(onnx_path, options["input_size"], log_fn)
 
     return artifacts
+
+
+def _export_candidates(resolved, output_dir, onnx_path, options, log_fn):
+    """Export a model of another backend than Detectron2. See ``candidates`` for the outputs."""
+    if not is_onnx_available():
+        raise RuntimeError(
+            "ONNX export requires the 'onnx' package, which is not installed.\n"
+            "Install the export extras with:  pip install alchemydetect[export]"
+        )
+    import torch
+
+    from .backends import get_backend
+    from .candidates import output_names
+
+    backend = get_backend(resolved["backend"])
+    missing = backend.missing_packages()
+    if missing:
+        raise RuntimeError(missing)
+    log_fn("Loading model...")
+    graph, spec, masks = backend.export_graph(resolved["weights_path"])
+    names, size = output_names(masks), spec.image_size
+    log_fn(f"Exporting ONNX (opset {options['opset']}, input {size} x {size})...")
+    with torch.no_grad():
+        torch.onnx.export(
+            graph.eval(),
+            torch.zeros(1, 3, size, size),
+            onnx_path,
+            opset_version=options["opset"],
+            input_names=["image"],
+            output_names=names,
+        )
+    log_fn(f"Wrote {onnx_path}")
+    fp16 = options["fp16"] and _convert_fp16(onnx_path, log_fn)
+
+    artifacts = [onnx_path, *copy_sidecar_files(resolved["model_dir"], output_dir)]
+    metadata = build_export_metadata(
+        model_format="onnx",
+        opset=options["opset"],
+        input_size=(size, size),
+        fp16=fp16,
+        dynamic_axes=False,
+        task="instance_segmentation" if masks else "detection",
+        class_names=read_class_names(resolved["model_dir"]),
+        output_names=names,
+        output_roles=names,
+        preprocessing={},
+    )
+    metadata["candidates"] = spec.as_dict()
+    model_license = read_model_license(resolved["model_dir"])
+    if model_license:
+        metadata["license"] = model_license
+        log_fn(f"Note: this model type is under {model_license}. Check if it covers your use of the exported model.")
+    metadata_path = output_dir / METADATA_FILENAME
+    metadata_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    log_fn(f"Wrote {metadata_path}")
+    if options.get("validate"):
+        validate_onnx(onnx_path, (size, size), log_fn, batched=True)
+    return [*artifacts, str(metadata_path)]
+
+
+def read_model_license(model_dir):
+    """Return the license of a model type if it is not a permissive one, otherwise None."""
+    from .model_catalog import MODEL_ZOO
+
+    return MODEL_ZOO.get(read_model_info(model_dir).get("model_name"), {}).get("license")
 
 
 # --------------------------------------------------------------------------- #

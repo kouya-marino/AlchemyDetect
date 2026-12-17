@@ -9,6 +9,9 @@ Each backend is a module with these functions:
   a function that saves the current model in the same format. Temporary files go to ``job.work_dir``.
 - ``load_detector(weights_path, threshold, device, config_path=None)``: load a saved model and
   return ``detect``. Only Detectron2 models have a config file.
+- ``export_graph(weights_path)``: all but Detectron2, which has its own export. Return
+  ``(module, spec, masks)``: a module from a prepared image to the outputs that
+  ``alchemydetect.core.candidates`` describes, its CandidateSpec, and False, "whole" or "parts".
 
 ``detect`` is a function from a BGR image to Detectron2 ``Instances`` on the CPU, in the
 coordinates of that image. Tiles, validation, the verdict and saving work on ``Instances``, so

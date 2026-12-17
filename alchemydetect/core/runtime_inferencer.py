@@ -13,6 +13,7 @@ inside methods so the pure ``compute_resize_scale`` helper stays importable for
 tests on machines without any of them.
 """
 
+from .candidates import CandidateSpec, decode, prepare
 from .device import AUTO, CPU, GPU
 
 
@@ -36,6 +37,8 @@ class _RuntimeInferencer:
 
     def __init__(self, metadata):
         self._metadata = metadata or {}
+        candidates = self._metadata.get("candidates")
+        self._candidates = CandidateSpec.from_dict(candidates) if candidates else None
         preprocessing = self._metadata.get("preprocessing", {})
         self._input_format = preprocessing.get("input_format", "BGR")
         self._min_size = int(preprocessing.get("min_size", 800))
@@ -64,6 +67,10 @@ class _RuntimeInferencer:
     # --- inference ------------------------------------------------------ #
     def infer(self, image_bgr, threshold):
         """Run inference on a BGR image and return a Detectron2 Instances (CPU)."""
+        if self._candidates:  # RF-DETR, YOLO and NanoDet models
+            prepared, place = prepare(image_bgr, self._candidates)
+            return decode(dict(self._run(prepared)), self._candidates, place, image_bgr.shape[:2], threshold)
+
         chw, scale = self._preprocess(image_bgr)
         ordered = self._run(chw)
         by_role = self._map_roles(ordered)

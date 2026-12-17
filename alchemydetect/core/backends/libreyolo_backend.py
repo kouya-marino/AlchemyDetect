@@ -11,6 +11,7 @@ import tempfile
 from importlib.util import find_spec
 from pathlib import Path
 
+from alchemydetect.core.candidates import CandidateSpec
 from alchemydetect.core.model_catalog import get_entry
 from alchemydetect.core.train_job import REPORT_PERIOD
 
@@ -104,16 +105,20 @@ def _reporting(original, reporter, checks):
     return loss_values
 
 
-def load_detector(weights_path, threshold, device, config_path=None):
-    missing = missing_packages()
-    if missing:
-        raise RuntimeError(missing)
+def _load(weights_path, device):
     from libreyolo import LibreYOLO
 
     with tempfile.TemporaryDirectory() as temp_dir:
         copy = Path(temp_dir) / "model.pt"  # LibreYOLO goes by this suffix
         shutil.copyfile(weights_path, copy)
-        model = LibreYOLO(str(copy), device="0" if device == "cuda" else "cpu")
+        return LibreYOLO(str(copy), device="0" if device == "cuda" else "cpu")
+
+
+def load_detector(weights_path, threshold, device, config_path=None):
+    missing = missing_packages()
+    if missing:
+        raise RuntimeError(missing)
+    model = _load(weights_path, device)
 
     def detect(image_bgr):
         result = model.predict(image_bgr, conf=threshold, color_format="bgr")
@@ -135,3 +140,48 @@ def _to_instances(result, image_size):
     instances.scores = scores[order]
     instances.pred_classes = torch.as_tensor(result.boxes.cls).cpu().long().reshape(-1)[order]
     return instances
+
+
+def export_graph(weights_path):
+    import torch
+
+    model = _load(weights_path, "cpu")
+    network, size = model.model.eval(), model._get_input_size()
+    is_yolox = type(model).__name__ == "LibreYOLOX"
+
+    class Graph(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.network = network
+
+        def forward(self, image):
+            return _decode_yolox(self.network(image), size) if is_yolox else self._yolo9(image)
+
+        def _yolo9(self, image):
+            found = self.network(image)["predictions"].transpose(1, 2)
+            return found[..., :4], found[..., 4:]
+
+    if is_yolox:
+        how = {"resize": "pad_corner_smooth", "color": "BGR", "several_classes": False}
+    else:
+        corner = (model.letterbox_pad or "topleft") == "topleft"
+        how = {"resize": "pad_corner" if corner else "pad_center", "color": "RGB", "std": (255.0, 255.0, 255.0)}
+    return Graph(), CandidateSpec(image_size=size, nms_iou=0.45, **how), False
+
+
+def _decode_yolox(levels, size):
+    """YOLOX gives offsets from grid cells, per level of detail."""
+    import torch
+
+    boxes, scores = [], []
+    for level in levels:
+        cells = level.shape[-1]
+        stride = size / cells
+        steps = torch.arange(cells, dtype=level.dtype, device=level.device)
+        rows, columns = torch.meshgrid(steps, steps, indexing="ij")
+        grid = torch.stack([columns, rows], dim=-1).reshape(1, -1, 2)
+        found = level.flatten(2).transpose(1, 2)
+        center, half = (found[..., :2] + grid) * stride, found[..., 2:4].exp() * stride / 2
+        boxes.append(torch.cat([center - half, center + half], dim=-1))
+        scores.append(found[..., 4:5] * found[..., 5:])
+    return torch.cat(boxes, dim=1), torch.cat(scores, dim=1)

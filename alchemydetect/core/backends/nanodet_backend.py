@@ -7,6 +7,7 @@ import pickle
 import sys
 from pathlib import Path
 
+from alchemydetect.core.candidates import CandidateSpec
 from alchemydetect.core.model_catalog import get_entry
 from alchemydetect.core.train_job import REPORT_PERIOD
 
@@ -253,3 +254,40 @@ def load_detector(weights_path, threshold, device, config_path=None):
         return instances
 
     return detect
+
+
+def export_graph(weights_path):
+    import torch
+
+    from alchemydetect.third_party.nanodet import NanoDetPlus
+    from alchemydetect.third_party.nanodet.head import distance2bbox
+
+    checkpoint = torch.load(weights_path, map_location="cpu", weights_only=True)
+    model = NanoDetPlus(checkpoint["width"], checkpoint["num_classes"])
+    model.load_state_dict(checkpoint["state_dict"])
+    head, size, num_classes = model.eval().head, checkpoint["image_size"], checkpoint["num_classes"]
+    cells = [(math.ceil(size / stride), stride) for stride in head.strides]
+    points = [head.get_single_level_center_priors(1, (n, n), stride, torch.float32, "cpu") for n, stride in cells]
+
+    class Graph(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.model = model
+            self.register_buffer("points", torch.cat(points, dim=1))
+
+        def forward(self, image):
+            # ``_forward_onnx`` of the head applies the sigmoid to the scores.
+            scores, distances = self.model(image).split([num_classes, 4 * (head.reg_max + 1)], dim=-1)
+            distances = head.distribution_project(distances) * self.points[..., 2, None]
+            return distance2bbox(self.points[..., :2], distances, max_shape=(size, size)), scores
+
+    spec = CandidateSpec(
+        image_size=size,
+        resize="warp",
+        color="BGR",
+        mean=tuple(_NORMALIZE[0]),
+        std=tuple(_NORMALIZE[1]),
+        nms_iou=0.6,
+        max_detections=100,
+    )
+    return Graph(), spec, False
