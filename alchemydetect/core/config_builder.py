@@ -55,7 +55,7 @@ def build_cfg(job, train_dataset):
     cfg.SOLVER.BASE_LR = job.lr
     cfg.SOLVER.MAX_ITER = job.max_iter
     cfg.SOLVER.STEPS = []  # No LR decay for simplicity
-    cfg.SOLVER.CHECKPOINT_PERIOD = job.max_iter  # only the final model; see model_checks for the best one
+    cfg.SOLVER.CHECKPOINT_PERIOD = job.max_iter + 1  # only the final model; see model_checks for the best one
 
     cfg.MODEL.MASK_ON = get_task(job.model_name) == "instance_segmentation"
 
