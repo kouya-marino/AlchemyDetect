@@ -95,6 +95,15 @@ AlchemyDetect uses **COCO JSON** format for training datasets. You need:
 - A directory containing your training images
 - A COCO-format JSON annotation file
 
+### Photos with a rotation tag
+
+Phones often store a photo turned and add a tag (EXIF orientation) that tells viewers to turn it back. Training
+applies this tag, so the labels have to fit the photo as a normal image viewer shows it. The Train tab checks this
+before training and tells you if the labels don't fit.
+
+If they were made without applying the tag, train on copies of the photos without it. AlchemyAnnotate shows photos
+as they are stored, so use its **File > Export Training Data...** with **Copy the photos** ticked.
+
 ## Usage
 
 ### Training
@@ -162,6 +171,10 @@ Clean images teach the model what "nothing to find" looks like. Which images are
 | No annotations and no status | Only with **Images without annotations are clean** switched on |
 
 The training log shows how many images were left out and why.
+
+**Ignore regions** (`iscrowd`) don't count as objects, and detections inside them don't count as false. But most models
+still learn the area as background, so an object inside it teaches them the wrong thing. To avoid that, train on
+the photo copies that AlchemyAnnotate exports with these regions painted over.
 
 Your annotation files are never changed. The prepared copies are saved in the output directory as
 `train_prepared.json` and `val_prepared.json`.

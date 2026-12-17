@@ -72,7 +72,7 @@ def test_rfdetr_rejects_images_rotated_by_exif(tmp_path):
     exif = Image.Exif()
     exif[274] = 6
     Image.new("RGB", (60, 30)).save(tmp_path / "a.png", exif=exif)
-    with pytest.raises(ValueError, match="30 x 60"):
+    with pytest.raises(ValueError, match="rotation tag"):
         rfdetr_backend._write_dataset(job, tmp_path / "set")
 
 
