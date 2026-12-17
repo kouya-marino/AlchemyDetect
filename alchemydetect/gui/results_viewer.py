@@ -3,15 +3,18 @@
 Mixed into tabs that display per-image detection results (Inference, Deploy). The
 host QWidget calls ``_build_results_panel()`` while building its UI and maintains
 ``self._results`` (list of ``(path, instances, annotated_rgb, detection_ms)``),
-``self._current_idx`` and ``self._class_names``.
+``self._current_idx`` and ``self._class_names``. It calls ``_start_run()`` when a run starts
+and ``_finish_run()`` when it ends, so the results can be saved with the settings of that run.
 """
 
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
+    QFileDialog,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QSplitter,
     QTableWidget,
@@ -72,9 +75,63 @@ class ResultsViewerMixin:
         nav_row.addWidget(self._next_btn)
 
         right_layout.addLayout(nav_row)
+
+        self._run_info = {}
+        self._save_btn = QPushButton("Save Predictions...")
+        self._save_btn.setToolTip(
+            "Save all results as COCO JSON or CSV.\n"
+            "To review them as draft annotations, run with a low threshold (about 0.1) first,\n"
+            "so that doubtful detections are included."
+        )
+        self._save_btn.setEnabled(False)
+        self._save_btn.clicked.connect(self._on_save_predictions)
+        right_layout.addWidget(self._save_btn)
+
         splitter.addWidget(right_panel)
         splitter.setSizes([700, 300])
         return splitter
+
+    def _start_run(self, model_path, threshold):
+        """Remember the settings of this run; the tab may load another model before saving."""
+        self._run_info = {
+            "model": Path(model_path).name,
+            "threshold": round(threshold, 4),
+            "class_names": list(self._class_names),
+        }
+        self._save_btn.setEnabled(False)
+
+    def _finish_run(self):
+        self._save_btn.setEnabled(bool(self._results))
+
+    def _on_save_predictions(self):
+        path, selected_filter = QFileDialog.getSaveFileName(
+            self, "Save Predictions", "predictions.json", "COCO JSON (*.json);;CSV (*.csv)"
+        )
+        if not path:
+            return
+        if not Path(path).suffix:
+            path += ".csv" if "csv" in selected_filter else ".json"
+
+        from alchemydetect.core.prediction_writer import PredictionSaveError, build_predictions, write_predictions
+
+        try:
+            predictions = build_predictions(self._results, **self._run_info)
+            write_predictions(predictions, path)
+        except (PredictionSaveError, OSError) as e:
+            QMessageBox.critical(self, "Save Predictions", str(e))
+            return
+
+        num_detections, num_images = len(predictions["annotations"]), len(predictions["images"])
+        message = f"Saved {num_detections} detections in {num_images} images to:\n{path}"
+        if self._run_info["class_names"]:
+            QMessageBox.information(self, "Save Predictions", message)
+        else:
+            QMessageBox.warning(
+                self,
+                "Save Predictions",
+                f"{message}\n\nThis model has no class_names.json, so the classes are named "
+                "class_0, class_1 and so on. Rename them before using the file with other labels.",
+            )
 
     def _on_result(self, image_path, instances, annotated_rgb, detection_ms):
         self._results.append((image_path, instances, annotated_rgb, detection_ms))

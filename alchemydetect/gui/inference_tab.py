@@ -126,6 +126,7 @@ class InferenceTab(ResultsViewerMixin, QWidget):
 
         self._results.clear()
         self._current_idx = 0
+        self._start_run(self._weights_path, self._threshold_spin.value())
         self._image_viewer.clear_image()
         self._table.setRowCount(0)
         self._timing_label.setText("")
@@ -170,6 +171,7 @@ class InferenceTab(ResultsViewerMixin, QWidget):
         self._folder_btn.setEnabled(True)
         self._stop_btn.setEnabled(False)
         self._update_nav()
+        self._finish_run()
         # finished_all fires from the worker's run() before it fully returns; wait
         # for the thread to actually terminate before dropping our only reference,
         # or Qt aborts with "QThread: Destroyed while thread is still running".
