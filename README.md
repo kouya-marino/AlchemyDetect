@@ -58,6 +58,17 @@ AlchemyDetect uses **COCO JSON** format for training datasets. You need:
 - **Exclude List** is a text file with one image file name per line. Those images are left out of
   training and validation. Lines starting with `#` are comments.
 
+#### Tiles for large photos
+Images are resized to the image size before training, so a small object in a large photo can become
+too small to detect. **Cut large images into tiles** keeps it larger:
+
+- Training images are cut into overlapping tiles, saved in the `tiles` folder of the output directory.
+- **Also use the whole image** is needed to find objects that are larger than a tile.
+- Validation, the Inference tab and exported models use the same tiles, and join the results for the
+  whole image. Detection takes about as many times longer as there are tiles.
+
+The tile settings are in `model_info.json`. Keep that file next to the model.
+
 #### Validation scores
 With validation images, the model is scored when training completes. The log shows per class:
 

@@ -13,6 +13,8 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .tiling import MODEL_INFO_FILENAME
+
 # Bake a low score threshold into the exported model so the deployment runtime
 # can apply the user's threshold freely; a high baked threshold would otherwise
 # be a floor the runtime could never drop below.
@@ -115,7 +117,7 @@ def detect_task_from_config(config_path):
 
 
 def copy_sidecar_files(model_dir, output_dir):
-    """Copy config.yaml and class_names.json from model_dir into output_dir.
+    """Copy config.yaml, class_names.json and model_info.json from model_dir into output_dir.
 
     Returns:
         List of destination paths that were actually copied.
@@ -125,7 +127,7 @@ def copy_sidecar_files(model_dir, output_dir):
     output_dir.mkdir(parents=True, exist_ok=True)
 
     copied = []
-    for filename in (CONFIG_FILENAME, CLASS_NAMES_FILENAME):
+    for filename in (CONFIG_FILENAME, CLASS_NAMES_FILENAME, MODEL_INFO_FILENAME):
         src = model_dir / filename
         if src.is_file():
             dest = output_dir / filename

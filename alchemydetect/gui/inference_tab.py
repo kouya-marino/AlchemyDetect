@@ -16,7 +16,7 @@ from PyQt6.QtWidgets import (
 
 from alchemydetect.workers.inference_worker import InferenceWorker
 
-from .dialogs import browse_directory, browse_file, load_model_dialog
+from .dialogs import browse_directory, browse_file, describe_tiling, load_model_dialog
 from .results_viewer import ResultsViewerMixin
 
 
@@ -91,7 +91,7 @@ class InferenceTab(ResultsViewerMixin, QWidget):
             self._config_path = config_path
             self._weights_path = weights_path
             name = Path(weights_path).parent.name
-            self._model_label.setText(f"Loaded: {name}/{Path(weights_path).name}")
+            self._model_label.setText(f"Loaded: {name}/{Path(weights_path).name}{describe_tiling(weights_path)}")
             self._single_btn.setEnabled(True)
             self._folder_btn.setEnabled(True)
 

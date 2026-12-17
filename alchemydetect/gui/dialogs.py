@@ -5,6 +5,8 @@ from pathlib import Path
 
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
+from alchemydetect.core.tiling import MODEL_INFO_FILENAME, read_tiling
+
 
 def browse_directory(parent, title="Select Directory", start_dir=""):
     """Open a directory picker dialog. Returns path string or empty string."""
@@ -42,12 +44,15 @@ def save_model_dialog(parent, output_dir):
 
     dest = Path(dest_dir)
     class_names_file = output_path / "class_names.json"
+    model_info_file = output_path / MODEL_INFO_FILENAME
     try:
         shutil.copy2(weights_file, dest / "model_final.pth")
         if config_file.exists():
             shutil.copy2(config_file, dest / "config.yaml")
         if class_names_file.exists():
             shutil.copy2(class_names_file, dest / "class_names.json")
+        if model_info_file.exists():
+            shutil.copy2(model_info_file, dest / MODEL_INFO_FILENAME)
         QMessageBox.information(parent, "Save Model", f"Model saved to:\n{dest}")
         return str(dest)
     except Exception as e:
@@ -82,3 +87,9 @@ def load_model_dialog(parent):
         return None, None
 
     return config_path, weights_path
+
+
+def describe_tiling(model_path):
+    """Text for a model label: the tile size if the model was trained on tiles, otherwise empty."""
+    tiling = read_tiling(Path(model_path).parent)
+    return f" (tiles of {tiling.size} px)" if tiling else ""

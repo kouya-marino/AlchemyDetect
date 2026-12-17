@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (
 from alchemydetect.core.exporter import is_onnxruntime_available, is_tensorrt_available
 from alchemydetect.workers.deploy_inference_worker import DeployInferenceWorker
 
-from .dialogs import browse_directory, browse_file
+from .dialogs import browse_directory, browse_file, describe_tiling
 from .results_viewer import ResultsViewerMixin
 
 
@@ -124,7 +124,9 @@ class DeployTab(ResultsViewerMixin, QWidget):
                     self._class_names = []
 
         task = self._metadata.get("task", "?")
-        self._model_label.setText(f"Loaded: {Path(path).name} ({task}, {len(self._class_names)} classes)")
+        self._model_label.setText(
+            f"Loaded: {Path(path).name} ({task}, {len(self._class_names)} classes){describe_tiling(path)}"
+        )
         self._single_btn.setEnabled(True)
         self._folder_btn.setEnabled(True)
 

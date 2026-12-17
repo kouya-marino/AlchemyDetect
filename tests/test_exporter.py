@@ -94,6 +94,16 @@ def test_copy_sidecar_files(temp_dir):
     assert len(copied) == 2
 
 
+def test_copy_sidecar_files_keeps_tile_settings(temp_dir):
+    from alchemydetect.core.tiling import TileSettings, read_tiling, write_model_info
+
+    model_dir = _make_model_dir(temp_dir)
+    write_model_info(model_dir, TileSettings(size=512))
+    out_dir = os.path.join(temp_dir, "out")
+    assert len(copy_sidecar_files(model_dir, out_dir)) == 3
+    assert read_tiling(out_dir) == TileSettings(size=512)
+
+
 def test_copy_sidecar_files_partial(temp_dir):
     model_dir = _make_model_dir(temp_dir, with_class_names=False)
     out_dir = os.path.join(temp_dir, "out")
