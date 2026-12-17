@@ -12,7 +12,7 @@ import tempfile
 from importlib.util import find_spec
 from pathlib import Path
 
-from alchemydetect.core.candidates import CandidateSpec
+from alchemydetect.core.candidates import CandidateSpec, in_image
 from alchemydetect.core.model_catalog import get_entry
 from alchemydetect.core.train_job import REPORT_PERIOD
 
@@ -113,6 +113,7 @@ def load_detector(weights_path, threshold, device, config_path=None):
             imgsz=image_size,
             conf=threshold,
             device=0 if device == "cuda" else "cpu",
+            rect=False,  # pad to a square like the exported model, so that the scores are the same
             retina_masks=True,  # masks in the size of the image
             verbose=False,
         )[0]
@@ -132,7 +133,7 @@ def _to_instances(result, image_size):
     instances.pred_classes = boxes.cls.long()
     if result.masks is not None:
         instances.pred_masks = result.masks.data.cpu().bool()
-    return instances
+    return instances[in_image(instances.pred_boxes.tensor)]
 
 
 def _join_polygons(polygons):

@@ -83,6 +83,15 @@ def _smooth(image, width, height):
     return np.asarray(Image.fromarray(np.ascontiguousarray(image)).resize((width, height), Image.Resampling.BILINEAR))
 
 
+def in_image(boxes):
+    """Which boxes cover at least one pixel, after cutting them back to the image.
+
+    Models sometimes detect something in the gray padding. At the border of the image, only a
+    sliver of such a box is left. Works with NumPy arrays and tensors.
+    """
+    return (boxes[:, 2] - boxes[:, 0] >= 1) & (boxes[:, 3] - boxes[:, 1] >= 1)
+
+
 def decode(outputs, spec, place, image_size, threshold):
     """Turn the outputs of an exported model into Detectron2 ``Instances``.
 
@@ -120,7 +129,7 @@ def decode(outputs, spec, place, image_size, threshold):
     boxes = (boxes - np.float32([left, top, left, top])) / np.float32([scale_x, scale_y, scale_x, scale_y])
     boxes[:, [0, 2]] = boxes[:, [0, 2]].clip(0, width)
     boxes[:, [1, 3]] = boxes[:, [1, 3]].clip(0, height)
-    visible = (boxes[:, 2] > boxes[:, 0]) & (boxes[:, 3] > boxes[:, 1])
+    visible = in_image(boxes)
     index, classes, scores, boxes = index[visible], classes[visible], scores[visible], boxes[visible]
 
     instances = Instances((height, width))

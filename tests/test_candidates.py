@@ -80,6 +80,8 @@ def test_duplicates_classes_and_limits():
     assert _decode(boxes, scores, max_detections=1) == [(0, 0.9)]
     assert _decode(boxes, scores, threshold=0.95, nms_iou=0.5) == []
     assert _decode([[70, 0, 90, 10]], [[0.9, 0]]) == []  # completely outside of the image
+    assert _decode([[5, -9, 60, 0.4]], [[0.9, 0]]) == []  # in the padding, only a sliver is left
+    assert _decode([[5, 0, 6, 1]], [[0.9, 0]]) == [(0, 0.9)]  # one pixel
 
 
 def test_spec_survives_json():
